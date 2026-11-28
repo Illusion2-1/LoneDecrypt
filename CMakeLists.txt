@@ -1,0 +1,83 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(LoneDecrypt VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(LONEDECRYPT_DEPLOY_RUNTIME "Deploy Qt libraries, plugins and QML imports" ${WIN32})
+if(LONEDECRYPT_DEPLOY_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Distribution Qt plugins may not have an RPATH entry to resize.
+    set(QT_DEPLOY_USE_PATCHELF ON)
+endif()
+
+find_package(Qt6 6.11.2 EXACT REQUIRED COMPONENTS Quick QuickControls2)
+qt_standard_project_setup(REQUIRES 6.11)
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml")
+
+qt_add_executable(LoneDecrypt
+    src/main.cpp
+)
+
+set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+qt_add_qml_module(LoneDecrypt
+    URI LoneDecrypt
+    VERSION 1.0
+    QML_FILES qml/Main.qml
+)
+
+target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_compile_definitions(LoneDecrypt PRIVATE
+    LONEDECRYPT_VERSION="${PROJECT_VERSION}"
+)
+target_compile_options(LoneDecrypt PRIVATE
+    "$<$<CXX_COMPILER_ID:MSVC>:/W4;/permissive-;/Zc:__cplusplus;/utf-8>"
+    "$<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>"
+)
+
+set_target_properties(LoneDecrypt PROPERTIES WIN32_EXECUTABLE TRUE)
+
+if(ANDROID)
+    set(LONEDECRYPT_ANDROID_PACKAGE_NAME "org.lonedecrypt.app" CACHE STRING "Android application ID")
+    set_target_properties(LoneDecrypt PROPERTIES
+        QT_ANDROID_PACKAGE_NAME "${LONEDECRYPT_ANDROID_PACKAGE_NAME}"
+        QT_ANDROID_APP_NAME LoneDecrypt
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE 1
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_TARGET_SDK_VERSION 36
+        QT_ANDROID_COMPILE_SDK_VERSION 36
+        QT_ANDROID_SDK_BUILD_TOOLS_REVISION 36.0.0
+    )
+elseif(NOT CMAKE_CROSSCOMPILING)
+    add_custom_target(run
+        COMMAND $<TARGET_FILE:LoneDecrypt>
+        DEPENDS LoneDecrypt
+        USES_TERMINAL
+        VERBATIM
+    )
+endif()
+
+include(CTest)
+if(BUILD_TESTING AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME app.startup COMMAND LoneDecrypt --smoke-test)
+    set_tests_properties(app.startup PROPERTIES
+        TIMEOUT 20
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    )
+endif()
+
+if(NOT ANDROID)
+    install(TARGETS LoneDecrypt
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+
+    if(LONEDECRYPT_DEPLOY_RUNTIME)
+        qt_generate_deploy_qml_app_script(
+            TARGET LoneDecrypt
+            OUTPUT_SCRIPT deploy_script
+        )
+        install(SCRIPT ${deploy_script})
+    endif()
+endif()

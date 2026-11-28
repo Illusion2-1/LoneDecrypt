@@ -1,0 +1,15 @@
+/build/
+/out/
+/CMakeUserPresets.json
+/compile_commands.json
+/.qt/
+/.cache/
+*.user
+.DS_Store
+Thumbs.db
+/.gradle/
+/Makefile.local
+*.apk
+*.aab
+*.keystore
+*.jks
