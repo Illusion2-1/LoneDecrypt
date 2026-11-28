@@ -53,6 +53,11 @@ set(lonedecrypt_qml_files
     qml/TerminalTheme.qml
     qml/TerminalText.qml
     qml/Bootstrap.qml
+    qml/UiText.qml
+    qml/TerminalButton.qml
+    qml/TerminalField.qml
+    qml/CodePanel.qml
+    qml/TerminalWorkspace.qml
 )
 foreach(qml_file IN LISTS lonedecrypt_qml_files)
     get_filename_component(qml_name "${qml_file}" NAME)
@@ -62,7 +67,9 @@ qt_add_qml_module(LoneDecrypt
     URI LoneDecrypt
     VERSION 1.0
     QML_FILES ${lonedecrypt_qml_files}
+    SOURCES src/app_controller.hpp src/app_controller.cpp
 )
+target_include_directories(LoneDecrypt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 qt_add_resources(LoneDecrypt terminal_fonts
     PREFIX /fonts
     BASE assets/fonts
@@ -102,6 +109,14 @@ elseif(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 if(BUILD_TESTING AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(app_tests tests/app_controller_tests.cpp src/app_controller.cpp src/app_controller.hpp)
+    target_include_directories(app_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(app_tests PRIVATE Qt6::Quick LoneDecrypt::Core)
+    add_test(NAME app.controller COMMAND app_tests)
+    set_tests_properties(app.controller PROPERTIES
+        TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TZ=America/New_York"
+    )
     add_test(NAME app.startup COMMAND LoneDecrypt --smoke-test)
     set_tests_properties(app.startup PROPERTIES
         TIMEOUT 20

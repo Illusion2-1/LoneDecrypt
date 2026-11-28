@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
@@ -11,20 +12,43 @@ ApplicationWindow {
     title: Qt.application.name
     color: TerminalTheme.housing
 
+    AppController { id: appController }
+    UiText { id: translations; language: appController.language }
+
     readonly property bool compact: width < 600
     readonly property bool touchControls: compact || Qt.platform.os === "android"
     readonly property int bezel: compact ? 12 : 26
-    readonly property bool bootstrapComplete: boot.phase === "ready"
+    readonly property Bootstrap boot: bootLoader.item as Bootstrap
+    readonly property bool bootstrapComplete: !bootLoader.active
+
+    function enterApplication(): void {
+        bootLoader.active = false;
+        workspace.page = appController.minimalMode ? "current" : "menu";
+        appController.refreshCurrent();
+        terminalContent.forceActiveFocus();
+    }
+    function goBack(): void {
+        if (InputMethod.visible) InputMethod.hide();
+        else if (window.boot) window.boot.skip();
+        else workspace.back();
+    }
+    Component.onCompleted: {
+        // Snapshot the preference: changing it in Settings must not restart the UI.
+        if (appController.minimalMode) enterApplication();
+        else bootLoader.active = true;
+    }
 
     Shortcut {
         sequence: "Esc"
-        enabled: !window.bootstrapComplete
-        onActivated: boot.skip()
+        onActivated: window.goBack()
     }
 
     Shortcut {
         sequence: "F5"
-        onActivated: boot.restart()
+        onActivated: {
+            if (window.boot) window.boot.restart();
+            else appController.refreshCurrent();
+        }
     }
 
     Rectangle {
@@ -44,19 +68,44 @@ ApplicationWindow {
             color: TerminalTheme.glass
             border.color: TerminalTheme.trace
 
-            // The terminal viewport is the future main screen's content area.
-            Bootstrap {
-                id: boot
+            FocusScope {
+                id: terminalContent
                 anchors.fill: parent
                 anchors.margins: window.compact ? 18 : 34
-                opacity: phase === "warmup" ? 0 : 1
-                Behavior on opacity { NumberAnimation { duration: 220 } }
+                focus: true
+                Keys.onReleased: event => {
+                    if (event.key === Qt.Key_Back
+                            && (InputMethod.visible || bootLoader.active || workspace.page !== "menu")) {
+                        window.goBack();
+                        event.accepted = true;
+                    }
+                }
+
+                TerminalWorkspace {
+                    id: workspace
+                    anchors.fill: parent
+                    visible: !bootLoader.active
+                    controller: appController
+                    ui: translations
+                    onReplayRequested: bootLoader.active = true
+                }
+                Loader {
+                    id: bootLoader
+                    anchors.fill: parent
+                    active: false
+                    sourceComponent: Bootstrap {
+                        opacity: phase === "warmup" ? 0 : 1
+                        Behavior on opacity { NumberAnimation { duration: 220 } }
+                        onFinished: window.enterApplication()
+                    }
+                }
             }
 
             // Static, low-contrast CRT treatment works with software rendering too.
             Canvas {
                 id: glassOverlay
                 anchors.fill: parent
+                visible: appController.screenTexture
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
                 onPaint: {
@@ -81,7 +130,7 @@ ApplicationWindow {
                 width: parent.width * 0.85
                 height: 1
                 color: TerminalTheme.phosphor
-                opacity: boot.phase === "warmup" ? 0.35 : 0
+                opacity: window.boot && window.boot.phase === "warmup" ? 0.35 : 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
             }
         }
@@ -112,10 +161,10 @@ ApplicationWindow {
             Button {
                 id: skipButton
                 visible: !window.bootstrapComplete
-                enabled: boot.phase !== "draining"
-                text: window.touchControls ? "SKIP" : "[ESC] SKIP"
+                enabled: window.boot && window.boot.phase !== "draining"
+                text: (window.touchControls ? "" : "[ESC] ") + translations.t("skip")
                 Accessible.name: qsTr("Skip boot sequence")
-                onClicked: boot.skip()
+                onClicked: if (window.boot) window.boot.skip()
                 padding: 6
                 implicitWidth: Math.max(window.touchControls ? 48 : 0, implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: Math.max(window.touchControls ? 48 : 0, implicitContentHeight + topPadding + bottomPadding)
@@ -136,9 +185,10 @@ ApplicationWindow {
 
             Button {
                 id: rebootButton
-                text: window.touchControls ? "REBOOT" : "[F5] REBOOT"
+                visible: !window.bootstrapComplete
+                text: (window.touchControls ? "" : "[F5] ") + translations.t("reboot")
                 Accessible.name: qsTr("Replay boot sequence")
-                onClicked: boot.restart()
+                onClicked: if (window.boot) window.boot.restart()
                 padding: 6
                 implicitWidth: Math.max(window.touchControls ? 48 : 0, implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: Math.max(window.touchControls ? 48 : 0, implicitContentHeight + topPadding + bottomPadding)
@@ -170,7 +220,7 @@ ApplicationWindow {
                 height: 5
                 radius: 2.5
                 color: TerminalTheme.phosphor
-                opacity: boot.phase === "warmup" ? 0.3 : 0.8
+                opacity: window.boot && window.boot.phase === "warmup" ? 0.3 : 0.8
             }
 
             TerminalText {

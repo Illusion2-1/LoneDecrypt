@@ -13,6 +13,7 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("LoneDecrypt"));
+    QCoreApplication::setOrganizationName(QStringLiteral("LoneDecrypt"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LONEDECRYPT_VERSION));
     QGuiApplication::setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     // Keep native system-bar icons readable against the terminal's dark background.
