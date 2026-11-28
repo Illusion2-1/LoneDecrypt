@@ -177,6 +177,7 @@ jobs:
         env:
           QT_HOST_PATH: '${{ steps.host-qt.outputs.qt-root-dir }}'
           QT_ANDROID_ROOT: '${{ steps.android-qt.outputs.qt-root-dir }}'
+          GRADLE_USER_HOME: '${{ runner.temp }}/gradle-user-home'
         run: make android-apk ANDROID_PRESET=android-release
 
       - name: Sign and verify Release APK

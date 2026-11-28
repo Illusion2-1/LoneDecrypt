@@ -13,7 +13,15 @@ CMAKE_ARGS ?=
 
 # CMake presets read these from the environment. Values from Makefile.local and
 # command-line variable assignments work just like exported shell variables.
-export QT_ANDROID_ROOT QT_HOST_PATH ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME GRADLE_USER_HOME
+export QT_ANDROID_ROOT QT_HOST_PATH ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME
+
+# An exported empty value makes Gradle resolve its cache to /wrapper/dists.
+# Leave it unset to use Gradle's default, while preserving configured paths.
+ifneq ($(strip $(GRADLE_USER_HOME)),)
+export GRADLE_USER_HOME
+else
+unexport GRADLE_USER_HOME
+endif
 
 .PHONY: help configure build run test lint check release install clean
 .PHONY: android-configure android-apk android-aab android-install android-run
