@@ -68,11 +68,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y patchelf
 
-      - name: Configure, build and run core and startup tests
-        run: |
-          cmake --preset release -DLONEDECRYPT_DEPLOY_RUNTIME=ON
-          cmake --build --preset release
-          ctest --preset release
+      - name: Configure desktop
+        run: cmake --preset release -DLONEDECRYPT_DEPLOY_RUNTIME=ON
+
+      - name: Build desktop
+        run: cmake --build --preset release
+
+      - name: Run core and startup tests
+        run: ctest --preset release
 
       - name: Lint QML
         run: cmake --build --preset release --target all_qmllint

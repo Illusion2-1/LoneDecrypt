@@ -75,6 +75,11 @@ qt_add_qml_module(LoneDecrypt
     QML_FILES ${lonedecrypt_qml_files}
     SOURCES src/app_controller.hpp src/app_controller.cpp
 )
+# Qt adds the source root for generated QML includes, but our headers live in src.
+# On Windows, the root's VERSION file would shadow the standard <version> header.
+get_target_property(lonedecrypt_include_dirs LoneDecrypt INCLUDE_DIRECTORIES)
+list(REMOVE_ITEM lonedecrypt_include_dirs "${CMAKE_CURRENT_SOURCE_DIR}")
+set_property(TARGET LoneDecrypt PROPERTY INCLUDE_DIRECTORIES "${lonedecrypt_include_dirs}")
 target_include_directories(LoneDecrypt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 qt_add_resources(LoneDecrypt terminal_fonts
     PREFIX /fonts

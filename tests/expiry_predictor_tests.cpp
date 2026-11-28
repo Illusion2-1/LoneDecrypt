@@ -30,7 +30,8 @@ template<class F> void rejects(F action)
 
 UtcTime at(int y, unsigned m, unsigned d, int h = 0, int min = 0, int sec = 0)
 {
-    return sys_days{year{y} / month{m} / day{d}} + hours{h} + minutes{min} + seconds{sec};
+    // MSVC uses 32-bit hours/minutes; promote to seconds before adding the clock.
+    return UtcTime{sys_days{year{y} / month{m} / day{d}}} + hours{h} + minutes{min} + seconds{sec};
 }
 
 const LaunchCodes a{"00000001", "02000002", "00300003"};
@@ -44,6 +45,9 @@ bool matches(const TimePrediction& p, const LaunchCodes& codes)
 
 void unit_tests()
 {
+    require(at(9999, 12, 31, 23, 59, 59) == UtcTime{seconds{253402300799LL}}
+                && at(10000, 1, 1) == UtcTime{seconds{253402300800LL}},
+            "UTC construction preserves the supported year boundary without overflow");
     const ExpiryPredictor empty{{}};
     require(empty.predict(at(2025, 1, 1)).status == PredictionStatus::NoEvidence, "Empty archive");
     for (auto time : {UtcTime::min(), at(2018, 12, 31, 23, 59, 59), at(10000, 1, 1), UtcTime::max()}) {
@@ -185,7 +189,7 @@ UtcTime parse_time(const std::string& s)
             "Expected UTC timestamp");
     const auto h = std::stoi(s.substr(11, 2)), m = std::stoi(s.substr(14, 2)), sec = std::stoi(s.substr(17, 2));
     require(h >= 0 && h < 24 && m >= 0 && m < 60 && sec >= 0 && sec < 60, "Invalid clock");
-    return sys_days{parse_date(s.substr(0, 10))} + hours{h} + minutes{m} + seconds{sec};
+    return UtcTime{sys_days{parse_date(s.substr(0, 10))}} + hours{h} + minutes{m} + seconds{sec};
 }
 
 std::string timestamp(UtcTime time)
