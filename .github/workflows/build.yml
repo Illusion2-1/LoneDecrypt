@@ -143,6 +143,9 @@ jobs:
           java-version: '21'
 
       - uses: android-actions/setup-android@v3
+        with:
+          # Skip the legacy 'tools' package; install the required SDK packages below.
+          packages: ''
 
       - name: Install Android toolchain
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
