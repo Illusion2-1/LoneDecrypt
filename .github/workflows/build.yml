@@ -1,7 +1,8 @@
-name: Build
+name: CI
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -9,6 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect VERSION bump on the default branch
+        id: version
+        run: python .github/scripts/release-version.py
+
   core:
     runs-on: ubuntu-24.04
     steps:
@@ -21,6 +36,7 @@ jobs:
         run: cmake --workflow --preset core
 
   desktop:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -44,16 +60,27 @@ jobs:
       - name: Install Ninja
         run: python -m pip install ninja==1.13.0
 
+      - name: Install Linux deployment tools
+        if: runner.os == 'Linux' && needs.version.outputs.publish == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y patchelf
+
       - name: Configure, build and run core and startup tests
-        run: cmake --workflow --preset release
+        run: |
+          cmake --preset release -DLONEDECRYPT_DEPLOY_RUNTIME=ON
+          cmake --build --preset release
+          ctest --preset release
 
       - name: Lint QML
         run: cmake --build --preset release --target all_qmllint
 
       - name: Stage application and runtime dependencies
+        if: needs.version.outputs.publish == 'true'
         run: cmake --install build/release
 
       - name: Smoke test staged application
+        if: needs.version.outputs.publish == 'true'
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
@@ -64,10 +91,46 @@ jobs:
             Linux) out/release/bin/LoneDecrypt --smoke-test ;;
           esac
 
+      - name: Archive Windows PE application
+        if: runner.os == 'Windows' && needs.version.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path out/release/* -DestinationPath "artifacts/LoneDecrypt-$env:RELEASE_VERSION-windows-x64.zip"
+
+      - name: Archive Linux ELF application
+        if: runner.os == 'Linux' && needs.version.outputs.publish == 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p artifacts
+          tar -czf "artifacts/LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.gz" -C out/release .
+
+      - name: Upload desktop release archive
+        if: needs.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ runner.os }}
+          path: artifacts/*
+          if-no-files-found: error
+
   android:
+    needs: [version, core, desktop]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Require release signing configuration
+        env:
+          APK_RELEASE_SIGNING: ${{ secrets.APK_RELEASE_SIGNING }}
+        run: |
+          if [ -z "$APK_RELEASE_SIGNING" ]; then
+            echo '::error::Set APK_RELEASE_SIGNING before bumping VERSION; see .github/RELEASING.md'
+            exit 1
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -102,17 +165,81 @@ jobs:
       - name: Install Ninja
         run: python -m pip install ninja==1.13.0
 
-      - name: Build APK
+      - name: Build Release APK
         env:
           QT_HOST_PATH: '${{ steps.host-qt.outputs.qt-root-dir }}'
           QT_ANDROID_ROOT: '${{ steps.android-qt.outputs.qt-root-dir }}'
-        run: make android-apk
+        run: make android-apk ANDROID_PRESET=android-release
 
-      - name: Check APK signature
-        run: $ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner verify build/android-debug/android-build-LoneDecrypt/LoneDecrypt.apk
+      - name: Sign and verify Release APK
+        env:
+          APK_RELEASE_SIGNING: ${{ secrets.APK_RELEASE_SIGNING }}
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python .github/scripts/sign-apk.py \
+            build/android-release/android-build-LoneDecrypt/LoneDecrypt.apk \
+            "artifacts/LoneDecrypt-$RELEASE_VERSION-android-arm64.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LoneDecrypt-android-arm64-debug
-          path: build/android-debug/android-build-LoneDecrypt/LoneDecrypt.apk
+          name: release-android-arm64
+          path: artifacts/*.apk
           if-no-files-found: error
+
+  release:
+    needs: [version, core, desktop, android]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.version.outputs.version }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: artifacts
+
+      - name: Verify release assets and generate checksums
+        working-directory: artifacts
+        run: |
+          test -s "LoneDecrypt-$RELEASE_VERSION-windows-x64.zip"
+          test -s "LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.gz"
+          test -s "LoneDecrypt-$RELEASE_VERSION-android-arm64.apk"
+          sha256sum ./*.zip ./*.tar.gz ./*.apk > SHA256SUMS
+
+      - name: Tag the tested commit and publish release assets
+        shell: bash
+        run: |
+          # Never move an existing tag, including when an old workflow is rerun.
+          if tag_commit=$(git rev-parse --verify "refs/tags/$RELEASE_VERSION^{commit}" 2>/dev/null); then
+            if [ "$tag_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $RELEASE_VERSION already points to another commit"
+              exit 1
+            fi
+          fi
+
+          if draft=$(gh release view "$RELEASE_VERSION" --json isDraft --jq .isDraft); then
+            if [ "$draft" = false ]; then
+              echo "Release $RELEASE_VERSION is already published; nothing to overwrite."
+              exit 0
+            fi
+          else
+            gh release create "$RELEASE_VERSION" --target "$GITHUB_SHA" \
+              --title "$RELEASE_VERSION" --generate-notes --draft
+          fi
+
+          # Upload only to a draft; failed uploads can be retried without exposing
+          # a partial release. --target pins automatic tag creation to this run.
+          gh release upload "$RELEASE_VERSION" artifacts/* --clobber
+          gh release edit "$RELEASE_VERSION" --target "$GITHUB_SHA" --draft=false

@@ -25,6 +25,8 @@ set_tests_properties(core.expiry_history PROPERTIES TIMEOUT 120)
 
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME ci.release_version
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_release_version.py")
     add_test(NAME core.archive_import
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_archive_import.py")
     add_test(NAME core.data_reproducible
