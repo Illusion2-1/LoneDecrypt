@@ -47,11 +47,26 @@ qt_add_executable(LoneDecrypt
     src/main.cpp
 )
 
-set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+set_source_files_properties(qml/TerminalTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set(lonedecrypt_qml_files
+    qml/Main.qml
+    qml/TerminalTheme.qml
+    qml/TerminalText.qml
+    qml/Bootstrap.qml
+)
+foreach(qml_file IN LISTS lonedecrypt_qml_files)
+    get_filename_component(qml_name "${qml_file}" NAME)
+    set_source_files_properties("${qml_file}" PROPERTIES QT_RESOURCE_ALIAS "${qml_name}")
+endforeach()
 qt_add_qml_module(LoneDecrypt
     URI LoneDecrypt
     VERSION 1.0
-    QML_FILES qml/Main.qml
+    QML_FILES ${lonedecrypt_qml_files}
+)
+qt_add_resources(LoneDecrypt terminal_fonts
+    PREFIX /fonts
+    BASE assets/fonts
+    FILES assets/fonts/LiberationMono-Regular.ttf assets/fonts/OFL.txt
 )
 
 target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick Qt6::QuickControls2 LoneDecrypt::Core)
@@ -97,6 +112,10 @@ endif()
 if(NOT ANDROID)
     install(TARGETS LoneDecrypt
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+    install(FILES assets/fonts/OFL.txt
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/LoneDecrypt
+        RENAME LiberationMono-OFL.txt
     )
 
     if(LONEDECRYPT_DEPLOY_RUNTIME)

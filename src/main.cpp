@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QTimer>
 
 #include <cstdlib>
@@ -14,6 +15,8 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("LoneDecrypt"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LONEDECRYPT_VERSION));
     QGuiApplication::setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    // Keep native system-bar icons readable against the terminal's dark background.
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
     // A cross-platform style that allows every control to be customized in QML.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
