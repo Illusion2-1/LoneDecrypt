@@ -21,6 +21,7 @@ export QT_ANDROID_ROOT QT_HOST_PATH ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME GRAD
 help:
 	@echo "make build / run / test / lint / check / install / clean [PRESET=debug|release]"
 	@echo "make release                     Build desktop Release"
+	@echo "make test PRESET=core             Test offline core without Qt"
 	@echo "make android-apk                 Build Android debug APK"
 	@echo "make android-aab ANDROID_PRESET=android-release"
 	@echo "make android-install / android-run  Install / launch on an adb device"

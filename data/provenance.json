@@ -1,0 +1,13 @@
+{
+  "source_url": "https://nukaknights.com/nuke-codes.html?nukecodes_months=120",
+  "retrieved_on": "2026-11-28",
+  "raw_html_sha256": "9573552ef5f1ad8833024d9bfdd380c09e8601fbad35eee6353e41bc78e07387",
+  "csv_sha256": "3d9fe59012d596419e181623e4fe8a69451619e811a4f7c97d7b6218461d07ef",
+  "raw_records": 319,
+  "unique_records": 315,
+  "unique_code_triplets": 52,
+  "first_start_date": "2020-12-09",
+  "last_start_date": "2026-11-19",
+  "date_precision": "Source calendar dates, not UTC instants. Displayed end times have no reliable timezone and are deliberately not interpreted.",
+  "upstream_attribution": "Nuka Knights credits NukaCrypt; they are not independent sources."
+}

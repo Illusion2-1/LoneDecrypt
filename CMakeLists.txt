@@ -6,6 +6,31 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(CTest)
+option(LONEDECRYPT_BUILD_APP "Build the Qt application" ON)
+
+add_library(lonedecrypt_core STATIC
+    src/core/calendar_model.cpp
+    src/core/calendar_predictor.cpp
+    src/core/bundled_data.cpp
+)
+add_library(LoneDecrypt::Core ALIAS lonedecrypt_core)
+target_include_directories(lonedecrypt_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(lonedecrypt_core PUBLIC cxx_std_23)
+set_target_properties(lonedecrypt_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(lonedecrypt_core PRIVATE
+    "$<$<CXX_COMPILER_ID:MSVC>:/W4;/permissive-;/Zc:__cplusplus;/utf-8>"
+    "$<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>"
+)
+
+if(BUILD_TESTING AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    add_subdirectory(tests)
+endif()
+
+if(NOT LONEDECRYPT_BUILD_APP)
+    return()
+endif()
+
 option(LONEDECRYPT_DEPLOY_RUNTIME "Deploy Qt libraries, plugins and QML imports" ${WIN32})
 if(LONEDECRYPT_DEPLOY_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Distribution Qt plugins may not have an RPATH entry to resize.
@@ -27,7 +52,7 @@ qt_add_qml_module(LoneDecrypt
     QML_FILES qml/Main.qml
 )
 
-target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick Qt6::QuickControls2 LoneDecrypt::Core)
 target_compile_definitions(LoneDecrypt PRIVATE
     LONEDECRYPT_VERSION="${PROJECT_VERSION}"
 )
@@ -59,7 +84,6 @@ elseif(NOT CMAKE_CROSSCOMPILING)
     )
 endif()
 
-include(CTest)
 if(BUILD_TESTING AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME app.startup COMMAND LoneDecrypt --smoke-test)
     set_tests_properties(app.startup PROPERTIES

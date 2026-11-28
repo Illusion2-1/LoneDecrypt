@@ -18,6 +18,15 @@
       }
     },
     {
+      "name": "core",
+      "displayName": "Offline core only (no Qt)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LONEDECRYPT_BUILD_APP": false
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Desktop Debug",
       "inherits": "base",
@@ -66,6 +75,10 @@
   ],
   "buildPresets": [
     {
+      "name": "core",
+      "configurePreset": "core"
+    },
+    {
       "name": "debug",
       "configurePreset": "debug"
     },
@@ -90,6 +103,16 @@
   ],
   "testPresets": [
     {
+      "name": "core",
+      "configurePreset": "core",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
       "name": "debug",
       "configurePreset": "debug",
       "output": {
@@ -111,6 +134,23 @@
     }
   ],
   "workflowPresets": [
+    {
+      "name": "core",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "core"
+        },
+        {
+          "type": "build",
+          "name": "core"
+        },
+        {
+          "type": "test",
+          "name": "core"
+        }
+      ]
+    },
     {
       "name": "debug",
       "steps": [
