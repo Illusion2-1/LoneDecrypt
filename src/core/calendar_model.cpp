@@ -54,7 +54,7 @@ int year_length(Date date)
 }
 
 CalendarModel project_calendar(std::span<const HistoricalWeek> history, Date target,
-                               EvidencePolicy policy)
+                               EvidencePolicy policy, std::span<const double> start_fractions)
 {
     std::map<LaunchCodes, std::vector<const HistoricalWeek*>> by_code;
     for (const auto& week : history) {
@@ -69,23 +69,25 @@ CalendarModel project_calendar(std::span<const HistoricalWeek> history, Date tar
     for (const auto& [code, samples] : by_code) {
         // Unwrap around one observation so a Dec/Jan cluster has a winter median.
         const double anchor = day_of_year(samples.front()->start);
-        const auto position = [anchor](Date date) {
-            return wrap(day_of_year(date) - anchor + 183) - 183;
+        const auto position = [&](const HistoricalWeek* sample) {
+            const auto index = static_cast<std::size_t>(sample - history.data());
+            const double fraction = start_fractions.empty() ? 0 : start_fractions[index];
+            return wrap(day_of_year(sample->start) + fraction - anchor + 183) - 183;
         };
         std::map<int, std::vector<double>> years;
         for (const auto* sample : samples) {
-            years[int(sample->start.year())].push_back(position(sample->start));
+            years[int(sample->start.year())].push_back(position(sample));
         }
         const double center = year_median(years);
         const bool can_filter = years.size() >= 3;
         std::vector<const HistoricalWeek*> retained;
         years.clear();
         for (const auto* sample : samples) {
-            const double day = position(sample->start);
+            const double day = position(sample);
             // A shift beyond three days is suspect in a seven-day cycle.
             // Equal weight per year prevents duplicate publications dominating.
             if (can_filter && std::abs(day - center) > 3) {
-                result.excluded_samples.push_back(*sample);
+                result.excluded_indices.push_back(static_cast<std::size_t>(sample - history.data()));
             } else {
                 retained.push_back(sample);
                 years[int(sample->start.year())].push_back(day);
@@ -104,15 +106,20 @@ CalendarModel project_calendar(std::span<const HistoricalWeek> history, Date tar
         const double target_center = phase_matched ? median(target_phase->second) : year_median(years);
         for (const auto* sample : retained) {
             const double source_center = median(phases.at(calendar_phase(sample->start.year())));
-            const double projected = wrap(anchor + position(sample->start) + target_center - source_center);
-            result.projections.push_back({*sample, std::min(projected, double(year_length(target) - 1)),
-                                          phase_matched});
+            const double projected = wrap(anchor + position(sample) + target_center - source_center);
+            const double last_day = year_length(target) - 1;
+            // Keep the date API's original end-of-year clamp. With explicit
+            // clock fractions, fold the day while preserving time of day.
+            const double day = start_fractions.empty() ? std::min(projected, last_day)
+                : std::min(std::floor(projected), last_day) + projected - std::floor(projected);
+            result.projections.push_back({static_cast<std::size_t>(sample - history.data()),
+                                          day, phase_matched});
         }
     }
     std::sort(result.projections.begin(), result.projections.end(), [](const auto& lhs, const auto& rhs) {
-        return lhs.observed < rhs.observed;
+        return lhs.source_index < rhs.source_index;
     });
-    std::sort(result.excluded_samples.begin(), result.excluded_samples.end());
+    std::sort(result.excluded_indices.begin(), result.excluded_indices.end());
     return result;
 }
 

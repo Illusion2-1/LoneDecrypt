@@ -1,0 +1,123 @@
+{
+  "checked_on": "2026-11-28",
+  "query_date": "2025-09-22",
+  "fixture_raw_html_sha256": "9573552ef5f1ad8833024d9bfdd380c09e8601fbad35eee6353e41bc78e07387",
+  "fixture_csv_sha256": "3d9fe59012d596419e181623e4fe8a69451619e811a4f7c97d7b6218461d07ef",
+  "fixture_display_times_csv_sha256": "8d24465aae95f92404e7f4b78fa8733e871168eb8e74a1d70959a56a7bdc120e",
+  "sources": [
+    {
+      "id": "archive-en.html",
+      "url": "https://nukaknights.com/nuke-codes.html?nukecodes_months=120",
+      "sha256": "cec4043a4c53f62cf879f8cf120a61f5f4dc8d1f77c5570c18a503cf8afd65f9"
+    },
+    {
+      "id": "archive-de.html",
+      "url": "https://nukaknights.com/atomraketen-startcodes.html?nukecodes_months=120",
+      "sha256": "3fa38391c4b7363f6bfd7b249926ec75fa974b36de6fd1d1921f15f495d3b6fa"
+    },
+    {
+      "id": "register-en.html",
+      "url": "https://nukaknights.com/log-in.html?action=register",
+      "sha256": "12261a103a17a939246053020b8b24573455fe2f2026ae37dc1abb91492017d6"
+    },
+    {
+      "id": "register-de.html",
+      "url": "https://nukaknights.com/login.html?action=register",
+      "sha256": "1d2f5011d765c196a3aa1c1924c707d2b6b09195c14205f8178d8f57ffcc2892"
+    },
+    {
+      "id": "vault76-week.html",
+      "url": "https://vault76.info/archives/45628929.html",
+      "sha256": "2bd2b167f7b37f7d373c7a888cbcfa59ab673dbd95b8f9b4c268aa844fe4a088"
+    },
+    {
+      "id": "vault76-comments-p2.json",
+      "url": "https://vault76.info/archives/45628929/comment.json?p=2",
+      "sha256": "8a4d52ed3902a9898cf0f94c29c17c27d9cfc09c9ddd04388764ac313226db28"
+    }
+  ],
+  "timezone_verification": {
+    "scope": "Unauthenticated locale rendering checked on the retrieval date; not a claim about every visitor or past website version.",
+    "english_default": "America/New_York",
+    "german_default": "Europe/Berlin",
+    "basis": "Selected timezone options in the two registration forms, plus comparison of the entire archive by code tuple and UTC end instant.",
+    "original_fixture_equals_new_english_display_rows": true,
+    "english_rows": 319,
+    "german_rows": 319,
+    "matching_code_and_end_instants": 319,
+    "missing_end_clocks": 0,
+    "unmatched_rows": 0,
+    "start_times_verified": false
+  },
+  "archive_end_boundary": {
+    "codes": {
+      "alpha": "24040350",
+      "bravo": "48194248",
+      "charlie": "07822996"
+    },
+    "english_start_date": "2025-09-15",
+    "english_end": "2025-09-22T20:00:00-04:00",
+    "german_start_date": "2025-09-16",
+    "german_end": "2025-09-23T02:00:00+02:00",
+    "utc": "2025-09-23T00:00:00+00:00",
+    "asia_shanghai": "2025-09-23T08:00:00+08:00",
+    "interpretation": "Published archive boundary, not a verified in-game reset. Start clocks are not displayed."
+  },
+  "contemporary_evidence": {
+    "source_id": "vault76-week.html",
+    "schedule_row": {
+      "start_displayed": "September 18 09:00",
+      "end_date_displayed": "September 25",
+      "next_row_start_displayed": "September 25 09:00",
+      "codes": {
+        "alpha": "24040350",
+        "bravo": "48194248",
+        "charlie": "07822996"
+      }
+    },
+    "timezone_interpretation": "Asia/Tokyo, based on the Japanese site context and article datetime offset +09:00; comments themselves have no explicit offset.",
+    "reported_reset_local": "2025-09-18T09:00:00+09:00",
+    "reported_reset_utc": "2025-09-18T00:00:00+00:00",
+    "reported_reset_asia_shanghai": "2025-09-18T08:00:00+08:00",
+    "next_reset_per_schedule_utc": "2025-09-25T00:00:00+00:00",
+    "first_person_reports": [
+      {
+        "source_id": "vault76-comments-p2.json",
+        "comment_number": 15,
+        "comment_id": "207189914",
+        "posted_displayed": "2025-09-17 22:14",
+        "summary": "Reports the September 9-16 codes still being required that day, after two failed attempts; no exact tuple or platform is stated in the comment."
+      },
+      {
+        "source_id": "vault76-comments-p2.json",
+        "comment_number": 24,
+        "comment_id": "207190417",
+        "posted_displayed": "2025-09-18 09:02",
+        "summary": "Reports receiving the missile-code self-destruct notification at 09:00 that day; no exact tuple or platform is stated in the comment."
+      }
+    ],
+    "limitations": "The schedule supports the entire predicted tuple on September 22. The reset observation corroborates timing, not all three accepted codes. No timestamped September 22 launch proof or server log was found. The schedule and comments are related evidence, not fully independent confirmations."
+  },
+  "assessment": {
+    "fixture_only_classification": "unambiguous_mismatch",
+    "investigation_classification": "likely_reference_time_semantics_error",
+    "prediction_supported_by_contemporary_schedule": true,
+    "date_truncation_confirmed": true,
+    "server_validity_proven": false,
+    "source_archive_end_is_actual_reset_proven": false,
+    "summary": "Evidence favors a reference-label/time-normalization problem for September 22 rather than an established prediction failure. This does not exonerate all other conflicting dates.",
+    "raw_regression_counts_changed": false,
+    "prediction_rules_changed": false,
+    "scope": "Investigation-stage assessment of the original date-only regression; subsequent general UTC implementation is recorded in implementation_followup."
+  },
+  "implementation_followup": {
+    "updated_on": "2026-11-28",
+    "api": "ExpiryPredictor",
+    "change": "Explicit UTC expiry observations, recent eligible-year clock estimation and second-precision calendar windows; no incident-specific exceptions.",
+    "source_timezone": "America/New_York",
+    "raw_date_regression_counts_changed": false,
+    "target_year_incident_evidence_used_for_training": false,
+    "utc_regression_document": "SOURCES.md#utc-expiry-model-and-measured-results",
+    "utc_diagnostics": "utc_prediction_audit.csv"
+  }
+}

@@ -12,7 +12,9 @@ option(LONEDECRYPT_BUILD_APP "Build the Qt application" ON)
 add_library(lonedecrypt_core STATIC
     src/core/calendar_model.cpp
     src/core/calendar_predictor.cpp
+    src/core/expiry_predictor.cpp
     src/core/bundled_data.cpp
+    src/core/bundled_expiries.cpp
 )
 add_library(LoneDecrypt::Core ALIAS lonedecrypt_core)
 target_include_directories(lonedecrypt_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

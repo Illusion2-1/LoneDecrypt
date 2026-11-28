@@ -1,3 +1,4 @@
 # These files are byte-checked by the offline data reproducibility test.
 /tests/data/*.csv text eol=lf
 /src/core/bundled_data.cpp text eol=lf
+/src/core/bundled_expiries.cpp text eol=lf

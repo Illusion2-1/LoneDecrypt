@@ -68,16 +68,18 @@ Prediction CalendarPredictor::predict(Date target, PredictionOptions options) co
 
     Prediction result{target, options.mode, PredictionStatus::NoEvidence, {}, {}, 0, 0, {}};
     auto model = detail::project_calendar(history_, target, options.evidence);
-    result.excluded_samples = std::move(model.excluded_samples);
+    for (const auto index : model.excluded_indices) {
+        result.excluded_samples.push_back(history_[index]);
+    }
     const double position = detail::day_of_year(target);
     const double length = detail::year_length(target);
     std::map<int, double> best_distances;
     std::map<int, YearEvidence> by_year;
 
-    for (const auto& match : model.projections) {
-        const auto& week = match.observed;
+    for (const auto& projection : model.projections) {
+        const auto& week = history_[projection.source_index];
         const int source_year = int(week.start.year());
-        const double start = match.projected_start_day;
+        const double start = projection.start_day;
         if (options.mode == PredictionMode::CalendarDay) {
             if (std::fmod(position - start + length, length) >= 7) {
                 continue;
@@ -99,7 +101,7 @@ Prediction CalendarPredictor::predict(Date target, PredictionOptions options) co
         }
         auto& evidence = by_year[source_year];
         evidence.year = source_year;
-        evidence.matches.push_back(match);
+        evidence.matches.push_back({week, start, projection.phase_matched});
     }
 
     std::map<LaunchCodes, std::size_t> votes;

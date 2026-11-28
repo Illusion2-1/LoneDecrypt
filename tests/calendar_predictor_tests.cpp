@@ -1,4 +1,5 @@
 #include <lonedecrypt/core/calendar_predictor.hpp>
+#include "history_audit.hpp"
 
 #include <algorithm>
 #include <array>
@@ -264,7 +265,46 @@ void model_tests()
     const auto middle = CalendarPredictor{fractional}.predict(date(2023, 5, 2), reset());
     require(matches(middle, a) && middle.evidence.front().matches.front().projected_start_day == 120.5,
             "Fractional calendar median");
+    const std::array year_end{week(date(2021, 12, 31)), week(date(2024, 12, 31))};
+    const auto clamped = CalendarPredictor{year_end}.predict(date(2026, 12, 31));
+    require(matches(clamped, a) && clamped.evidence.front().matches.front().projected_start_day == 364,
+            "Date-only API retains its original final-day clamp");
     std::cout << "Model checks passed: missing weeks, learned offsets, outliers, isolation and century fallback\n";
+}
+
+void audit_tests()
+{
+    using namespace history_audit;
+    const std::array overlapping{week(date(2025, 1, 1), a), week(date(2025, 1, 5), b)};
+    const auto index = index_intervals(overlapping);
+    const auto summary = summarize(index);
+    require(summary.labeled_cases == 14 && summary.distinct_dates == 11
+                && summary.conflicting_dates == 3 && summary.conflicting_cases == 6
+                && summary.maximum_single_answer_matches == 11,
+            "Overlapping intervals and single-answer ceiling");
+    require(index.at(date(2025, 1, 8)).labels.size() == 1
+                && !index.contains(date(2025, 1, 12)), "Reference interval ends are exclusive");
+    const auto& conflict = index.at(date(2025, 1, 5));
+    require(assess(conflict, a, &b) == Verdict::ConflictingLabels,
+            "A contradictory label actually supports this prediction");
+    require(assess(conflict, a, &c) == Verdict::UnsupportedByConflictingLabels,
+            "Do not excuse an unsupported prediction just because labels conflict");
+    require(assess(conflict, a, nullptr) == Verdict::Unresolved, "Abstention remains visible");
+    require(assess(conflict, a, &a) == Verdict::Match, "Raw-label matches are still counted");
+    const auto& consistent = index.at(date(2025, 1, 2));
+    require(assess(consistent, a, &b) == Verdict::UnambiguousMismatch,
+            "Nonconflicting mismatch stays a mismatch");
+    rejects([&] { (void)assess(consistent, c, &a); });
+
+    const std::array same_codes{overlapping[0], overlapping[0], week(date(2025, 1, 5), a)};
+    const auto repeated = summarize(index_intervals(same_codes));
+    require(repeated.labeled_cases == 21 && repeated.conflicting_dates == 0
+                && repeated.maximum_single_answer_matches == 21,
+            "Repeated identical labels must not be called contradictory");
+    const auto no_data = summarize(index_intervals({}));
+    require(no_data.labeled_cases == 0 && no_data.maximum_single_answer_matches == 0,
+            "Empty reference audit");
+    std::cout << "Audit checks passed: overlaps, half-open dates, duplicates and unsupported predictions\n";
 }
 
 std::vector<HistoricalWeek> read_fixture(const char* path)
@@ -368,7 +408,7 @@ struct Accuracy {
     }
 };
 
-void history_tests(const char* fixture)
+void history_tests(const char* fixture, const char* diagnostic_path = nullptr)
 {
     auto raw = read_fixture(fixture);
     require(raw.size() == 319, "Archive raw record count changed; review provenance");
@@ -402,8 +442,27 @@ void history_tests(const char* fixture)
     }
     require(training.size() == 215 && holdout.size() == 100, "Forward holdout partition changed");
     require(training_codes == table_set, "All 52 triplets must be known before holdout starts");
+    // This index is an evaluation oracle only. It is never passed to predictor,
+    // which continues to receive exclusively the pre-2025 training partition.
+    const auto reference = history_audit::index_intervals(holdout);
+    const auto reference_stats = history_audit::summarize(reference);
+    require(reference_stats.labeled_cases == 700 && reference_stats.distinct_dates == 685
+                && reference_stats.conflicting_dates == 15 && reference_stats.conflicting_cases == 30
+                && reference_stats.maximum_single_answer_matches == 685,
+            "Reference consistency changed; review the snapshot");
+    std::ofstream diagnostics;
+    if (diagnostic_path != nullptr) {
+        diagnostics.open(diagnostic_path);
+        require(bool(diagnostics), "Cannot create diagnostics file");
+        diagnostics << "reference_start,reference_end,query_date,expected_alpha,expected_bravo,expected_charlie,"
+                       "predicted_alpha,predicted_bravo,predicted_charlie,classification,supporting_reference_intervals\n";
+    }
     CalendarPredictor predictor{training};
     Accuracy weekly, daily, legacy_weekly, legacy_daily;
+    Accuracy consistent_daily, conflicting_daily;
+    int conflict_supported_errors = 0;
+    int conflict_unsupported_errors = 0;
+    std::set<std::string> unambiguous_error_dates;
     std::set<std::string> wrong_dates;
     std::set<std::string> unresolved_dates;
     std::set<std::string> daily_wrong_cases;
@@ -425,8 +484,36 @@ void history_tests(const char* fixture)
             const Date target{sys_days{row.start} + days{offset}};
             const auto day_prediction = predictor.predict(target);
             daily.add(day_prediction, row.codes);
+            const auto& labels = reference.at(target);
+            (labels.labels.size() == 1 ? consistent_daily : conflicting_daily).add(day_prediction, row.codes);
+            const auto verdict = history_audit::assess(labels, row.codes, day_prediction.codes());
+            conflict_supported_errors += verdict == history_audit::Verdict::ConflictingLabels;
+            conflict_unsupported_errors += verdict == history_audit::Verdict::UnsupportedByConflictingLabels;
+            if (verdict == history_audit::Verdict::UnambiguousMismatch) {
+                unambiguous_error_dates.insert(date_text(target));
+            }
             if (day_prediction.codes() && !matches(day_prediction, row.codes)) {
                 daily_wrong_cases.insert(date_text(row.start) + ":" + date_text(target));
+                if (diagnostic_path != nullptr) {
+                    const auto& predicted = *day_prediction.codes();
+                    diagnostics << date_text(row.start) << ',' << date_text(row.end) << ',' << date_text(target) << ','
+                                << row.codes.alpha << ',' << row.codes.bravo << ',' << row.codes.charlie << ','
+                                << predicted.alpha << ',' << predicted.bravo << ',' << predicted.charlie << ','
+                                << (verdict == history_audit::Verdict::ConflictingLabels ? "conflicting_labels"
+                                    : verdict == history_audit::Verdict::UnambiguousMismatch ? "unambiguous_mismatch"
+                                    : "unsupported_by_conflicting_labels") << ',';
+                    bool first = true;
+                    for (const auto& alternative : labels.observations) {
+                        if (alternative.codes == predicted) {
+                            if (!first) {
+                                diagnostics << '|';
+                            }
+                            diagnostics << date_text(alternative.start) << '/' << date_text(alternative.end);
+                            first = false;
+                        }
+                    }
+                    diagnostics << '\n';
+                }
             }
             legacy_daily.add(legacy_predict(target, training, PredictionMode::CalendarDay), row.codes);
         }
@@ -457,6 +544,23 @@ void history_tests(const char* fixture)
         expected_daily_wrong.insert("2026-03-28:" + date_text(date(2026, 4, day)));
     }
     require(daily_wrong_cases == expected_daily_wrong, "Unexpected daily disagreements");
+    consistent_daily.print("Reference dates with one code tuple (not independently verified truth)");
+    conflicting_daily.print("Reference dates with contradictory code tuples");
+    std::cout << "Reference audit: " << reference_stats.distinct_dates << " distinct dates, "
+              << reference_stats.conflicting_dates << " contradictory dates; at most "
+              << reference_stats.maximum_single_answer_matches << "/700 labels can be satisfied by one answer per date\n";
+    require(consistent_daily.total == 670 && consistent_daily.correct == 664
+                && consistent_daily.wrong == 1 && consistent_daily.unresolved == 5
+                && conflicting_daily.total == 30 && conflicting_daily.correct == 15
+                && conflicting_daily.wrong == 15 && conflicting_daily.unresolved == 0,
+            "Daily reference classification changed");
+    require(conflict_supported_errors == 15 && conflict_unsupported_errors == 0
+                && unambiguous_error_dates == std::set<std::string>{"2025-09-22"},
+            "Unexpected remaining error attribution");
+    if (diagnostic_path != nullptr) {
+        diagnostics.flush();
+        require(bool(diagnostics), "Error writing diagnostics");
+    }
 
     // Rolling evaluation exercises earlier years too, always withholding target
     // and later years through the public default evidence policy.
@@ -539,12 +643,13 @@ void history_tests(const char* fixture)
 int main(int argc, char* argv[])
 {
     try {
-        require(argc >= 2, "Usage: core_tests unit | history <csv>");
+        require(argc >= 2, "Usage: core_tests unit | history <csv> [diagnostics.csv]");
         if (std::string_view{argv[1]} == "unit") {
             unit_tests();
             model_tests();
-        } else if (std::string_view{argv[1]} == "history" && argc == 3) {
-            history_tests(argv[2]);
+            audit_tests();
+        } else if (std::string_view{argv[1]} == "history" && (argc == 3 || argc == 4)) {
+            history_tests(argv[2], argc == 4 ? argv[3] : nullptr);
         } else {
             throw std::runtime_error("Unknown test selection");
         }

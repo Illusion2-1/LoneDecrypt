@@ -3,11 +3,14 @@
   "retrieved_on": "2026-11-28",
   "raw_html_sha256": "9573552ef5f1ad8833024d9bfdd380c09e8601fbad35eee6353e41bc78e07387",
   "csv_sha256": "3d9fe59012d596419e181623e4fe8a69451619e811a4f7c97d7b6218461d07ef",
+  "display_times_csv_sha256": "8d24465aae95f92404e7f4b78fa8733e871168eb8e74a1d70959a56a7bdc120e",
+  "utc_csv_sha256": "d1e209887280a730a312233d39b55af76d0bb497972eb31fd79bafbefd5f3acc",
+  "source_timezone": "America/New_York",
   "raw_records": 319,
   "unique_records": 315,
   "unique_code_triplets": 52,
   "first_start_date": "2020-12-09",
   "last_start_date": "2026-11-19",
-  "date_precision": "Source calendar dates, not UTC instants. Displayed end times have no reliable timezone and are deliberately not interpreted.",
+  "date_precision": "Original display dates/clocks are preserved. UTC expiry instants use the explicitly supplied source timezone. Exact starts are unknown; latest_start_utc bounds the displayed start day. Nominal seven-day prediction windows are estimates, not observed validity intervals.",
   "upstream_attribution": "Nuka Knights credits NukaCrypt; they are not independent sources."
 }
