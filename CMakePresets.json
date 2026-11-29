@@ -69,7 +69,8 @@
       "displayName": "Android Release",
       "inherits": "android-base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "LONEDECRYPT_COMPRESS_ANDROID_LIBS": true
       }
     }
   ],

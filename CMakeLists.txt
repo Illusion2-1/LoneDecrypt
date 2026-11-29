@@ -87,7 +87,7 @@ qt_add_resources(LoneDecrypt terminal_fonts
     FILES assets/fonts/LiberationMono-Regular.ttf assets/fonts/OFL.txt
 )
 
-target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick Qt6::QuickControls2 LoneDecrypt::Core)
+target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick LoneDecrypt::Core)
 target_compile_definitions(LoneDecrypt PRIVATE
     LONEDECRYPT_VERSION="${PROJECT_VERSION}"
 )
@@ -109,7 +109,10 @@ if(ANDROID)
         message(FATAL_ERROR "Android versionCode must be positive")
     endif()
     set(LONEDECRYPT_ANDROID_PACKAGE_NAME "org.lonedecrypt.app" CACHE STRING "Android application ID")
+    option(LONEDECRYPT_COMPRESS_ANDROID_LIBS "Compress APK native libraries for download" OFF)
     set_target_properties(LoneDecrypt PROPERTIES
+        # Compress native libraries in the distributed APK. Android extracts them at install time.
+        QT_ANDROID_LEGACY_PACKAGING "${LONEDECRYPT_COMPRESS_ANDROID_LIBS}"
         QT_ANDROID_PACKAGE_NAME "${LONEDECRYPT_ANDROID_PACKAGE_NAME}"
         QT_ANDROID_APP_NAME LoneDecrypt
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"

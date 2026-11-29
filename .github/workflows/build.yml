@@ -13,6 +13,7 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     outputs:
+      package: ${{ steps.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch' }}
       publish: ${{ steps.version.outputs.publish }}
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -22,7 +23,11 @@ jobs:
 
       - name: Detect VERSION bump on the default branch
         id: version
-        run: python .github/scripts/release-version.py
+        run: |
+          python .github/scripts/release-version.py
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "version=$(cat VERSION)-preview" >> "$GITHUB_OUTPUT"
+          fi
 
   core:
     runs-on: ubuntu-24.04
@@ -63,7 +68,7 @@ jobs:
         run: python -m pip install ninja==1.13.0
 
       - name: Install Linux deployment tools
-        if: runner.os == 'Linux' && needs.version.outputs.publish == 'true'
+        if: runner.os == 'Linux' && needs.version.outputs.package == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y patchelf
@@ -81,11 +86,11 @@ jobs:
         run: cmake --build --preset release --target all_qmllint
 
       - name: Stage application and runtime dependencies
-        if: needs.version.outputs.publish == 'true'
+        if: needs.version.outputs.package == 'true'
         run: cmake --install build/release
 
       - name: Smoke test staged application
-        if: needs.version.outputs.publish == 'true'
+        if: needs.version.outputs.package == 'true'
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
@@ -97,24 +102,30 @@ jobs:
           esac
 
       - name: Archive Windows PE application
-        if: runner.os == 'Windows' && needs.version.outputs.publish == 'true'
+        if: runner.os == 'Windows' && needs.version.outputs.package == 'true'
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          Compress-Archive -Path out/release/* -DestinationPath "artifacts/LoneDecrypt-$env:RELEASE_VERSION-windows-x64.zip"
+          Set-Location out/release
+          7z a -tzip -mm=Deflate -mx=9 "../../artifacts/LoneDecrypt-$env:RELEASE_VERSION-windows-x64.zip" ./*
 
       - name: Archive Linux ELF application
-        if: runner.os == 'Linux' && needs.version.outputs.publish == 'true'
+        if: runner.os == 'Linux' && needs.version.outputs.package == 'true'
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p artifacts
-          tar -czf "artifacts/LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.gz" -C out/release .
+          XZ_OPT="-T2 -6" tar -cJf "artifacts/LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.xz" -C out/release .
+
+      - name: Record package size in bytes
+        if: needs.version.outputs.package == 'true'
+        shell: bash
+        run: wc -c artifacts/* >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload desktop release archive
-        if: needs.version.outputs.publish == 'true'
+        if: needs.version.outputs.package == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-desktop-${{ runner.os }}
@@ -123,12 +134,13 @@ jobs:
 
   android:
     needs: [version, core, desktop]
-    if: needs.version.outputs.publish == 'true'
+    if: needs.version.outputs.package == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Require release signing configuration
+        if: needs.version.outputs.publish == 'true'
         env:
           APK_RELEASE_SIGNING: ${{ secrets.APK_RELEASE_SIGNING }}
         run: |
@@ -181,6 +193,7 @@ jobs:
         run: make android-apk ANDROID_PRESET=android-release
 
       - name: Sign and verify Release APK
+        if: needs.version.outputs.publish == 'true'
         env:
           APK_RELEASE_SIGNING: ${{ secrets.APK_RELEASE_SIGNING }}
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
@@ -188,6 +201,17 @@ jobs:
           python .github/scripts/sign-apk.py \
             build/android-release/android-build-LoneDecrypt/LoneDecrypt.apk \
             "artifacts/LoneDecrypt-$RELEASE_VERSION-android-arm64.apk"
+
+      - name: Stage unsigned preview APK
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p artifacts
+          cp build/android-release/android-build-LoneDecrypt/LoneDecrypt.apk "artifacts/LoneDecrypt-$RELEASE_VERSION-android-arm64-unsigned.apk"
+
+      - name: Record package size in bytes
+        run: wc -c artifacts/* >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -223,9 +247,9 @@ jobs:
         working-directory: artifacts
         run: |
           test -s "LoneDecrypt-$RELEASE_VERSION-windows-x64.zip"
-          test -s "LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.gz"
+          test -s "LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.xz"
           test -s "LoneDecrypt-$RELEASE_VERSION-android-arm64.apk"
-          sha256sum ./*.zip ./*.tar.gz ./*.apk > SHA256SUMS
+          sha256sum ./*.zip ./*.tar.xz ./*.apk > SHA256SUMS
 
       - name: Tag the tested commit and publish release assets
         shell: bash
