@@ -4,6 +4,9 @@
 
 namespace lonedecrypt::core::detail {
 
+// Arithmetic median of a nonempty sample.
+[[nodiscard]] double median(std::vector<double> values);
+
 struct CalendarModel {
     struct Projection {
         std::size_t source_index;

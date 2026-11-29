@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -43,8 +44,38 @@ bool matches(const TimePrediction& p, const LaunchCodes& codes)
     return p.codes() && *p.codes() == codes;
 }
 
+void confidence_tests()
+{
+    using enum ConfidenceTier;
+    const std::array sample{CodeExpiry{at(2021, 7, 8), a}};
+    const ExpiryPredictor predictor{sample};
+    const auto start = at(2025, 7, 1);
+    for (auto [elapsed, tier] : {std::pair{0, Low}, {43199, Low}, {43200, Medium},
+                                 {86399, Medium}, {86400, High}, {604799, High}}) {
+        const auto p = predictor.predict(start + seconds{elapsed});
+        require(matches(p, a) && p.confidence && p.confidence->tier == tier
+                    && p.confidence->hours_since_start == elapsed / 3600.0
+                    && !p.confidence->historical_hit_rate, "Inclusive tier boundaries and custom archive");
+    }
+    require(!predictor.predict(start + days{7}).confidence, "No confidence in calendar gap");
+    const std::array tie{sample[0], CodeExpiry{at(2025, 7, 8), b}};
+    require(!ExpiryPredictor{tie}.predict(at(2029, 7, 3)).confidence, "No confidence for tied votes");
+
+    // Winning ages [6, 8, 10] and [38] hours give two year medians of 8 and 38.
+    // A losing year and a conflicted year must both be omitted.
+    const std::array mixed{CodeExpiry{at(2021, 7, 9, 18), a}, CodeExpiry{at(2021, 7, 9, 16), a},
+                           CodeExpiry{at(2021, 7, 9, 14), a}, CodeExpiry{at(2025, 7, 8, 10), a},
+                           CodeExpiry{at(2029, 7, 10), b}, CodeExpiry{at(2033, 7, 10), a},
+                           CodeExpiry{at(2033, 7, 10), b}};
+    const auto p = ExpiryPredictor{mixed}.predict(at(2041, 7, 3));
+    require(matches(p, a) && p.conflicting_years == 1 && p.confidence
+                && p.confidence->hours_since_start == 23 && p.confidence->tier == Medium,
+            "Year-balanced median of winning evidence");
+}
+
 void unit_tests()
 {
+    confidence_tests();
     require(at(9999, 12, 31, 23, 59, 59) == UtcTime{seconds{253402300799LL}}
                 && at(10000, 1, 1) == UtcTime{seconds{253402300800LL}},
             "UTC construction preserves the supported year boundary without overflow");
@@ -252,6 +283,66 @@ struct Stats {
     }
 };
 
+void check_confidence_calibration(const std::vector<Reference>& rows, const ExpiryPredictor& archive)
+{
+    // Independent replay of the six-hour research grid. Track the latest label
+    // expiry even for abstentions so an unfinished week cannot enter calibration.
+    std::map<UtcTime, std::map<LaunchCodes, UtcTime>> labels;
+    for (const auto& row : rows) {
+        for (UtcTime t = floor<days>(row.latest_start); t < row.end; t += hours{6}) {
+            if (t < row.latest_start) continue;
+            auto& known = labels[t][row.original.codes];
+            known = std::max(known, row.end);
+        }
+    }
+    struct Week {
+        UtcTime known{};
+        std::map<ConfidenceTier, Stats> tiers;
+    };
+    std::map<sys_days, Week> weeks;
+    for (const auto& [t, observed] : labels) {
+        if (t < at(2022, 1, 3) || observed.size() != 1) continue;
+        const auto day = floor<days>(t);
+        auto& week = weeks[day - days{weekday{day}.iso_encoding() - 1}];
+        const auto& [truth, known] = *observed.begin();
+        week.known = std::max(week.known, known);
+        const auto p = archive.predict(t);
+        require(p.confidence.has_value() == (p.codes() != nullptr), "Confidence follows original answer");
+        if (p.confidence) week.tiers[p.confidence->tier].add(p.codes(), truth);
+    }
+    const std::array cutoffs{at(2022, 1, 3), at(2023, 1, 2), at(2024, 1, 1), at(2024, 12, 30),
+                             at(2025, 12, 29), at(2026, 11, 28)};
+    for (std::size_t i = 1; i < cutoffs.size(); ++i) {
+        const auto cutoff = cutoffs[i];
+        const int source_year = 2021 + static_cast<int>(i);
+        std::map<ConfidenceTier, std::vector<double>> weekly_rates;
+        for (const auto& [monday, week] : weeks) {
+            if (monday < cutoffs[i - 1] || week.known >= cutoff) continue;
+            for (const auto& [tier, stats] : week.tiers) {
+                weekly_rates[tier].push_back(double(stats.correct) / (stats.correct + stats.wrong));
+            }
+        }
+        std::set<ConfidenceTier> checked;
+        for (auto t = cutoff; t < cutoff + days{21} && checked.size() < 3; t += hours{6}) {
+            const auto p = archive.predict(t);
+            if (!p.confidence || !checked.insert(p.confidence->tier).second) continue;
+            const auto& rates = weekly_rates.at(p.confidence->tier);
+            double hits = 0.5;
+            for (double rate : rates) hits += rate;
+            const auto& ref = p.confidence->historical_hit_rate;
+            require(ref && ref->iso_year == source_year && ref->weeks == rates.size()
+                        && std::abs(ref->percent - 100 * hits / (rates.size() + 1)) < 1e-9,
+                    "Bundled historical rate matches equal-week replay at its cutoff");
+        }
+        require(checked.size() == 3, "All three reference tiers verified");
+    }
+    const auto early = archive.predict(at(2022, 7, 4, 12));
+    const auto diagnostic = archive.predict(at(2027, 7, 4, 12), EvidencePolicy::OtherYears);
+    require(early.confidence && !early.confidence->historical_hit_rate
+                && diagnostic.confidence && !diagnostic.confidence->historical_hit_rate,
+            "Reference requires a prior calibration period and the calibrated evidence policy");
+}
+
 void history_tests(const char* path, const char* output)
 {
     const auto rows = read_fixture(path);
@@ -277,6 +368,7 @@ void history_tests(const char* path, const char* output)
     for (const auto& row : holdout) holdout_codes.insert(row.original.codes);
     require(training_codes.size() == 52 && training_codes == holdout_codes, "All 52 tuples exercised");
     const ExpiryPredictor archive{all}, predictor{training};
+    check_confidence_calibration(rows, archive);
     require(std::equal(archive.history().begin(), archive.history().end(),
                        bundled_expiries().begin(), bundled_expiries().end()), "Bundled UTC fixture mismatch");
     const CalendarPredictor legacy{legacy_training};

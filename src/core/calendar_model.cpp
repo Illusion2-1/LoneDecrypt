@@ -6,7 +6,6 @@
 #include <utility>
 
 namespace lonedecrypt::core::detail {
-namespace {
 
 double median(std::vector<double> values)
 {
@@ -14,6 +13,8 @@ double median(std::vector<double> values)
     const auto middle = values.size() / 2;
     return values.size() % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
+
+namespace {
 
 // Leap position within the current/prior three years; unlike year % 4 this also
 // distinguishes non-leap centuries. It is a calendar covariate, not a game rule.

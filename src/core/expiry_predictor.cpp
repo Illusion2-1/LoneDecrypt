@@ -2,6 +2,7 @@
 #include "calendar_model.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -70,6 +71,59 @@ UtcTime align_clock(UtcTime observed, std::chrono::seconds clock)
     return aligned;
 }
 
+std::optional<HistoricalHitRate> bundled_hit_rate(UtcTime target, ConfidenceTier tier)
+{
+    using namespace std::chrono;
+    struct TierStats {
+        std::size_t weeks;
+        double sum_weekly_error_rates;
+    };
+    struct ReferencePeriod {
+        sys_days available_from;
+        int iso_year;
+        std::array<TierStats, 3> tiers; // Low, Medium, High
+    };
+    // Rolling six-hour UTC backtest of the bundled archive. The history test
+    // recomputes these sufficient statistics from unique, unambiguous labels.
+    // Freeze each fold at the next ISO year start; the partial 2026 fold is
+    // available from the archive snapshot date.
+    static constexpr ReferencePeriod periods[] = {
+        {2026y/November/28,  2026, {{{45, 13.0/6},   {44, 0.5}, {48, 0}}}},
+        {2025y/December/29,  2025, {{{50, 11.0/6},   {49, 0},   {51, 5.0/6}}}},
+        {2024y/December/30,  2024, {{{47, 91.0/2},   {49, 0},   {50, 0}}}},
+        {2024y/January/1,    2023, {{{48, 46},       {41, 27},  {51, 289.0/414}}}},
+        {2023y/January/2,    2022, {{{37, 34},       {48, 34},  {51, 0}}}},
+    };
+    for (const auto& period : periods) {
+        if (target >= period.available_from) {
+            const auto [weeks, errors] = period.tiers[static_cast<std::size_t>(tier)];
+            return HistoricalHitRate{period.iso_year, weeks, 100 * (weeks - errors + 0.5) / (weeks + 1)};
+        }
+    }
+    return std::nullopt;
+}
+
+PredictionConfidence confidence_for(const TimePrediction& result, const LaunchCodes& winner,
+                                    bool use_bundled_reference)
+{
+    std::vector<double> year_ages;
+    for (const auto& year : result.evidence) {
+        if (year.conflicted || year.matches.front().observed.codes != winner) {
+            continue;
+        }
+        std::vector<double> ages;
+        for (const auto& match : year.matches) {
+            ages.push_back(static_cast<double>((result.target - match.estimated_start).count()));
+        }
+        year_ages.push_back(detail::median(std::move(ages)));
+    }
+    const double hours_since_start = detail::median(std::move(year_ages)) / 3600;
+    const auto tier = hours_since_start < 12 ? ConfidenceTier::Low
+                    : hours_since_start < 24 ? ConfidenceTier::Medium : ConfidenceTier::High;
+    return {tier, hours_since_start,
+            use_bundled_reference ? bundled_hit_rate(result.target, tier) : std::nullopt};
+}
+
 } // namespace
 
 const LaunchCodes* TimePrediction::codes() const noexcept
@@ -90,6 +144,7 @@ ExpiryPredictor::ExpiryPredictor(std::span<const CodeExpiry> history)
     }
     std::sort(history_.begin(), history_.end());
     history_.erase(std::unique(history_.begin(), history_.end()), history_.end());
+    uses_bundled_history_ = std::ranges::equal(history_, bundled_expiries());
 }
 
 std::span<const CodeExpiry> ExpiryPredictor::history() const noexcept
@@ -179,6 +234,10 @@ TimePrediction ExpiryPredictor::predict(UtcTime target, EvidencePolicy policy) c
         result.status = !result.candidates.empty()
                 && result.candidates.front().votes > result.voting_years / 2
             ? PredictionStatus::Predicted : PredictionStatus::Ambiguous;
+    }
+    if (const auto* winner = result.codes()) {
+        result.confidence = confidence_for(result, *winner,
+            uses_bundled_history_ && policy == EvidencePolicy::PastYearsOnly);
     }
     return result;
 }
