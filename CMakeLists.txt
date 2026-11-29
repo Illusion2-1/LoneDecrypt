@@ -157,9 +157,19 @@ if(NOT ANDROID)
     )
 
     if(LONEDECRYPT_DEPLOY_RUNTIME)
+        # The portable MSVC release ships the CRT beside the EXE.
+        if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
+            set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
+            include(InstallRequiredSystemLibraries)
+            if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+                message(FATAL_ERROR "MSVC release deployment requires the redistributable runtime DLLs")
+            endif()
+            set(deploy_compiler_runtime_option NO_COMPILER_RUNTIME)
+        endif()
         qt_generate_deploy_qml_app_script(
             TARGET LoneDecrypt
             OUTPUT_SCRIPT deploy_script
+            ${deploy_compiler_runtime_option}
         )
         install(SCRIPT ${deploy_script})
     endif()
