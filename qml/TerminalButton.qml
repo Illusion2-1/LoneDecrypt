@@ -1,31 +1,46 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
-Button {
+TerminalRow {
     id: control
-    property bool framed: true
-    property bool centered: false
-    padding: 12
-    implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
-    implicitWidth: Math.max(48, implicitContentWidth + leftPadding + rightPadding)
-    Accessible.name: text
-    contentItem: TerminalText {
-        text: control.text
-        font.pixelSize: 14
-        wrapMode: Text.Wrap
-        horizontalAlignment: control.centered ? Text.AlignHCenter : Text.AlignLeft
-        verticalAlignment: Text.AlignVCenter
-        color: control.down || control.highlighted ? TerminalTheme.glass
-               : control.hovered || control.visualFocus ? TerminalTheme.bright : TerminalTheme.phosphor
+    property int textSize: TerminalTheme.smallTextSize
+    // Optional right-hand state, joined to the label by a dot leader.
+    property string value: ""
+    Accessible.name: value ? text + " " + value : text
+    contentItem: Item {
+        implicitWidth: label.implicitWidth + (control.value ? stateText.implicitWidth + 32 : 0)
+        implicitHeight: label.implicitHeight
         opacity: control.enabled ? 1 : 0.35
-        style: Text.Normal
-    }
-    background: Rectangle {
-        color: control.down || control.highlighted ? TerminalTheme.phosphor
-               : control.hovered || control.visualFocus ? "#18301b" : "transparent"
-        border.width: 1
-        border.color: control.visualFocus ? TerminalTheme.bright
-                     : control.framed ? TerminalTheme.trace : "transparent"
-        opacity: control.enabled ? 1 : 0.35
+
+        TerminalText {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - (control.value ? stateText.width + 16 : 0)
+            text: control.text
+            font.pixelSize: control.textSize
+            wrapMode: Text.Wrap
+            color: control.ink
+            style: control.selected ? Text.Normal : Text.Outline
+        }
+        TerminalText {
+            visible: control.value.length > 0
+            x: label.contentWidth + 8
+            y: label.y
+            width: Math.max(0, stateText.x - x - 8)
+            text: ".".repeat(240)
+            font.pixelSize: control.textSize
+            clip: true
+            color: control.selected ? TerminalTheme.glass : TerminalTheme.trace
+            style: Text.Normal
+        }
+        TerminalText {
+            id: stateText
+            visible: control.value.length > 0
+            anchors.right: parent.right
+            y: label.y
+            text: control.value
+            font.pixelSize: control.textSize
+            color: control.selected ? TerminalTheme.glass : TerminalTheme.bright
+            style: control.selected ? Text.Normal : Text.Outline
+        }
     }
 }

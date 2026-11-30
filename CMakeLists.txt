@@ -60,7 +60,9 @@ set(lonedecrypt_qml_files
     qml/TerminalText.qml
     qml/Bootstrap.qml
     qml/UiText.qml
+    qml/TerminalRow.qml
     qml/TerminalButton.qml
+    qml/TerminalReadout.qml
     qml/TerminalField.qml
     qml/CodePanel.qml
     qml/TerminalWorkspace.qml

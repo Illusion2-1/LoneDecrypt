@@ -15,17 +15,19 @@ ApplicationWindow {
     AppController { id: appController }
     UiText { id: translations; language: appController.language }
 
-    readonly property bool compact: width < 600
-    readonly property bool touchControls: compact || Qt.platform.os === "android"
+    readonly property bool compact: width < 600 || height < 480
+    readonly property bool touchControls: width < 600 || Qt.platform.os === "android"
     readonly property int bezel: compact ? 12 : 26
     readonly property Bootstrap boot: bootLoader.item as Bootstrap
     readonly property bool bootstrapComplete: !bootLoader.active
 
-    function enterApplication(): void {
-        bootLoader.active = false;
+    function enterApplication(animated: bool): void {
         workspace.page = appController.minimalMode ? "current" : "menu";
         appController.refreshCurrent();
+        bootLoader.active = false;
         terminalContent.forceActiveFocus();
+        // The cleared screen hands over to the program, which prints itself in.
+        workspace.enter(animated);
     }
     function goBack(): void {
         if (InputMethod.visible) InputMethod.hide();
@@ -34,7 +36,7 @@ ApplicationWindow {
     }
     Component.onCompleted: {
         // Snapshot the preference: changing it in Settings must not restart the UI.
-        if (appController.minimalMode) enterApplication();
+        if (appController.minimalMode) enterApplication(false);
         else bootLoader.active = true;
     }
 
@@ -47,7 +49,7 @@ ApplicationWindow {
         sequence: "F5"
         onActivated: {
             if (window.boot) window.boot.restart();
-            else appController.refreshCurrent();
+            else workspace.recalculate();
         }
     }
 
@@ -75,7 +77,8 @@ ApplicationWindow {
                 focus: true
                 Keys.onReleased: event => {
                     if (event.key === Qt.Key_Back
-                            && (InputMethod.visible || bootLoader.active || workspace.page !== "menu")) {
+                            && (InputMethod.visible || bootLoader.active || workspace.introducing
+                                || workspace.page !== "menu")) {
                         window.goBack();
                         event.accepted = true;
                     }
@@ -85,6 +88,7 @@ ApplicationWindow {
                     id: workspace
                     anchors.fill: parent
                     visible: !bootLoader.active
+                    focus: true
                     controller: appController
                     ui: translations
                     onReplayRequested: bootLoader.active = true
@@ -96,7 +100,7 @@ ApplicationWindow {
                     sourceComponent: Bootstrap {
                         opacity: phase === "warmup" ? 0 : 1
                         Behavior on opacity { NumberAnimation { duration: 220 } }
-                        onFinished: window.enterApplication()
+                        onFinished: window.enterApplication(!skipped)
                     }
                 }
             }

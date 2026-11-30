@@ -7,6 +7,8 @@ Item {
     // This sequence is fictional terminal dressing, not a hardware/core diagnostic.
     // The next screen can be mounted by the owner after finished().
     signal finished()
+    // True once the viewer cut the sequence short instead of watching it through.
+    property bool skipped: false
     readonly property string phase: sequence.phase
     readonly property int bufferedLineCount: output.count
     readonly property real transcriptBottom: transcript.y + transcript.height
@@ -15,10 +17,7 @@ Item {
     clip: true
 
     readonly property var script: [
-        { text: "ROBCO INDUSTRIES (TM)", tone: "bright", pause: 120 },
-        { text: "UNIFIED OPERATING SYSTEM", tone: "bright", pause: 70 },
-        { text: "COPYRIGHT 2075-2077 ROBCO INDUSTRIES", compact: "COPYRIGHT 2075-2077 ROBCO IND.", tone: "muted", pause: 80 },
-        { text: "-TERMLINK PROTOCOL-", tone: "muted", pause: 260 },
+        { text: "WELCOME TO ROBCO INDUSTRIES (TM) TERMLINK", compact: "ROBCO INDUSTRIES (TM) TERMLINK", tone: "bright", pause: 260 },
         { text: "", pause: 70 },
         { text: "RBIOS V.4.02  /  PERSONAL TERMINAL", compact: "RBIOS V.4.02 / TERMINAL 76", pause: 100 },
         { text: "BEGIN POWER-ON SELF TEST", pause: 240 },
@@ -42,13 +41,14 @@ Item {
         { text: "", pause: 40 },
         { text: "> RUN LONEDECRYPT", typed: true, pause: 300 },
         { text: "", pause: 40 },
-        { text: "LOCAL SESSION ESTABLISHED.", tone: "bright", pause: 700 }
+        { text: "LOCAL SESSION ESTABLISHED.", tone: "bright", pause: 450 }
     ]
 
     function restart(): void {
         warmup.stop();
         writer.stop();
         drain.stop();
+        skipped = false;
         sequence.phase = "warmup";
         sequence.step = -1;
         sequence.characters = 0;
@@ -60,6 +60,11 @@ Item {
     function skip(): void {
         if (phase === "draining" || phase === "ready")
             return;
+        skipped = true;
+        clearScreen();
+    }
+
+    function clearScreen(): void {
         warmup.stop();
         writer.stop();
         sequence.phase = "draining";
@@ -77,7 +82,7 @@ Item {
             step += 1;
             characters = 0;
             if (step >= root.script.length) {
-                root.skip();
+                root.clearScreen();
                 return;
             }
             const entry = root.script[step];

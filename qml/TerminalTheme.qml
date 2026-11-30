@@ -13,10 +13,21 @@ QtObject {
     readonly property string fontFamily: terminalFont.name
     readonly property int textSize: 17
     readonly property int compactTextSize: 14
-    readonly property real lineSpacing: 1.45
+    readonly property int smallTextSize: 14
+    readonly property real lineSpacing: 1.64
+    readonly property real baselineRatio: 1.16
+    readonly property bool touch: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    readonly property int rowHeight: touch ? 48 : 36
+    // Selection bars extend past the text so labels stay aligned with body copy.
+    readonly property int rowBleed: 8
     readonly property int cursorInterval: 530
     readonly property int warmupDuration: 480
-    readonly property int drainDuration: 1050
+    readonly property int drainDuration: 620
+    readonly property int typeInterval: 4
+    readonly property int introLineInterval: 55
+    readonly property int pageLineInterval: 24
+    readonly property int decryptDuration: 1200
+    readonly property int queryDecryptDuration: 450
 
     readonly property FontLoader terminalFont: FontLoader {
         source: "qrc:/fonts/LiberationMono-Regular.ttf"

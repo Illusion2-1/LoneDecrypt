@@ -6,141 +6,238 @@ Column {
     required property var prediction
     required property UiText ui
     property string heading: ui.t("current")
-    signal copyRequested(string text)
+    signal copyRequested(string label, string text)
     readonly property bool available: prediction.status === "predicted"
     readonly property var confidence: prediction.confidence
     readonly property var hitRate: confidence?.historicalHitRate
-    spacing: 10
-    readonly property bool stackedLabels: width < 420 || width >= 700
+    readonly property var silos: ["ALPHA", "BRAVO", "CHARLIE"]
+    readonly property string codeKey: (prediction.codes || []).join()
+    readonly property bool narrow: width < 340
+    // Codes on the left, readouts beside them, once both fit on one screen row.
+    readonly property bool wide: available && width >= 760
+    readonly property real codeWidth: wide ? Math.min(470, width * 0.5) : width
+    readonly property int codeRowHeight: Math.max(TerminalTheme.rowHeight, narrow ? 44 : 50)
+    readonly property bool printsChildren: true
+    // 0..1 while the digits are still being resolved; purely cosmetic.
+    property real decryptProgress: 1
+    property int roll: 0
+    spacing: 6
 
-    TerminalText {
-        visible: root.heading.length > 0
-        width: parent.width
-        text: root.heading
-        color: TerminalTheme.bright
-        font.pixelSize: 17
-        wrapMode: Text.Wrap
+    function decrypt(duration: int): void {
+        if (!available) return;
+        decryptAnimation.duration = duration;
+        decryptAnimation.restart();
     }
-    TerminalText {
-        visible: root.available
-        width: parent.width
-        text: root.confidence ? root.ui.t("confidence").arg(root.ui.t(root.confidence.tier))
-                                + "  ·  " + root.ui.t("cycleAge").arg(Math.floor(root.confidence.hoursSinceStart))
-                              : root.ui.t("predicted")
-        font.pixelSize: 14
-        color: TerminalTheme.phosphor
-        wrapMode: Text.Wrap
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
+    function settle(): void {
+        decryptAnimation.stop();
+        decryptProgress = 1;
+    }
+    function rolling(code: string, from: int, tick: int): string {
+        let digits = "";
+        for (let i = from; i < code.length; ++i)
+            digits += (Number(code[i]) + (tick + 1) * (i * 2 + 3)) % 10;
+        return digits;
+    }
+    function grouped(digits: string, offset: int): string {
+        // Two groups of four, as read aloud at the keypad.
+        return offset <= 4 && offset + digits.length > 4
+            ? digits.slice(0, 4 - offset) + " " + digits.slice(4 - offset) : digits;
+    }
+    // A weekly rollover while the screen is open resolves the new digits in place.
+    onCodeKeyChanged: if (visible) decrypt(TerminalTheme.queryDecryptDuration)
+
+    NumberAnimation {
+        id: decryptAnimation
+        target: root
+        property: "decryptProgress"
+        from: 0
+        to: 1
+    }
+    Timer {
+        interval: 45
+        repeat: true
+        running: decryptAnimation.running
+        onTriggered: root.roll += 1
     }
 
-    Rectangle {
-        visible: !root.available && !!root.prediction.status
+    Item {
+        readonly property bool printsChildren: true
         width: parent.width
-        height: message.height + 24
-        color: "#1e1c10"
-        Rectangle {
-            width: 3
-            height: parent.height
-            color: TerminalTheme.caution
-        }
+        height: root.wide ? Math.max(codes.height, readouts.y + readouts.height)
+                          : readouts.y + readouts.height
+
         Column {
-            id: message
-            x: 14
-            y: 12
-            width: parent.width - 28
-            spacing: 5
-            TerminalText {
+            id: codes
+            readonly property bool printsChildren: true
+            width: root.codeWidth
+
+            Item {
+                id: titleRow
                 width: parent.width
-                text: root.ui.t("unavailable")
-                color: TerminalTheme.caution
-                wrapMode: Text.Wrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            TerminalText {
-                width: parent.width
-                text: root.ui.t(root.prediction.status || "")
-                font.pixelSize: 14
-                wrapMode: Text.Wrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-        }
-    }
-
-    Grid {
-        id: codeGrid
-        visible: root.available
-        width: parent.width
-        columns: width >= 700 ? 3 : 1
-        spacing: columns === 3 ? 24 : 0
-
-        Repeater {
-            model: root.available ? ["ALPHA", "BRAVO", "CHARLIE"] : []
-            delegate: Item {
-                id: codeRow
-                required property string modelData
-                required property int index
-                width: (codeGrid.width - codeGrid.spacing * (codeGrid.columns - 1)) / codeGrid.columns
-                height: root.stackedLabels ? 78 : 54
-                readonly property string code: root.prediction.codes?.[index] || ""
-
+                height: Math.max(title.height, copyAll.height)
                 TerminalText {
-                    id: label
-                    y: 5
-                    text: "0" + (codeRow.index + 1) + " / " + codeRow.modelData
-                    color: TerminalTheme.muted
-                    font.pixelSize: 14
-                }
-                TerminalText {
-                    x: root.stackedLabels ? 0 : 160
-                    y: root.stackedLabels ? 27 : 0
-                    text: codeRow.code
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: codeRow.modelData + " " + codeRow.code
-                    font.pixelSize: root.stackedLabels ? 28 : 32
-                    font.letterSpacing: 2
-                    lineHeight: 1
+                    id: title
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (copyAll.visible ? copyAll.width + 16 : 0)
+                    text: root.heading
                     color: TerminalTheme.bright
+                    wrapMode: Text.Wrap
                 }
                 TerminalButton {
+                    id: copyAll
+                    visible: root.available
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.ui.t("copy")
-                    Accessible.name: root.ui.t("copy") + " " + codeRow.modelData
-                    enabled: root.available
-                    framed: false
-                    centered: true
-                    onClicked: root.copyRequested(codeRow.code)
+                    text: "[" + root.ui.t("copyAll") + "]"
+                    onClicked: root.copyRequested(root.ui.t("allCodes"), root.silos.map(
+                        (silo, index) => silo + " " + root.prediction.codes[index]).join("\n"))
                 }
+            }
+
+            Repeater {
+                model: root.available ? root.silos : []
+                delegate: TerminalRow {
+                    id: codeRow
+                    required property string modelData
+                    required property int index
+                    readonly property string code: root.prediction.codes?.[index] || ""
+                    // Silos resolve left to right, each one a beat behind the previous.
+                    readonly property int locked: Math.floor(Math.max(0, Math.min(
+                        1, root.decryptProgress * 1.5 - index * 0.25)) * code.length)
+                    width: codes.width
+                    topPadding: 2
+                    bottomPadding: 2
+                    implicitHeight: root.codeRowHeight
+                    Accessible.name: modelData + " " + code
+                    Accessible.description: root.ui.t("copy")
+                    onClicked: root.copyRequested(modelData, code)
+                    contentItem: Item {
+                        TerminalText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: codeRow.modelData
+                            font.pixelSize: root.narrow ? 13 : TerminalTheme.smallTextSize
+                            color: codeRow.selected ? TerminalTheme.glass : TerminalTheme.muted
+                            style: codeRow.selected ? Text.Normal : Text.Outline
+                        }
+                        Row {
+                            x: root.narrow ? 66 : 110
+                            anchors.verticalCenter: parent.verticalCenter
+                            TerminalText {
+                                text: root.grouped(codeRow.code.slice(0, codeRow.locked), 0)
+                                font.pixelSize: root.narrow ? 24 : 30
+                                font.letterSpacing: 1
+                                color: codeRow.selected ? TerminalTheme.glass : TerminalTheme.bright
+                                style: codeRow.selected ? Text.Normal : Text.Outline
+                            }
+                            TerminalText {
+                                visible: codeRow.locked < codeRow.code.length
+                                text: root.grouped(root.rolling(codeRow.code, codeRow.locked, root.roll),
+                                                   codeRow.locked)
+                                font.pixelSize: root.narrow ? 24 : 30
+                                font.letterSpacing: 1
+                                color: codeRow.selected ? TerminalTheme.glass : TerminalTheme.muted
+                                style: Text.Normal
+                            }
+                        }
+                        TerminalText {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "[" + root.ui.t("copy") + "]"
+                            font.pixelSize: TerminalTheme.smallTextSize
+                            color: codeRow.ink
+                            style: codeRow.selected ? Text.Normal : Text.Outline
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: !root.available && !!root.prediction.status
+                width: parent.width
+                height: message.height + 20
+                color: "#1e1c10"
                 Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: TerminalTheme.trace
+                    width: 3
+                    height: parent.height
+                    color: TerminalTheme.caution
                 }
+                Column {
+                    id: message
+                    x: 14
+                    y: 10
+                    width: parent.width - 28
+                    TerminalText {
+                        width: parent.width
+                        text: root.ui.t("unavailable")
+                        color: TerminalTheme.caution
+                        wrapMode: Text.Wrap
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                    TerminalText {
+                        width: parent.width
+                        text: root.ui.t(root.prediction.status || "")
+                        font.pixelSize: TerminalTheme.smallTextSize
+                        wrapMode: Text.Wrap
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                }
+            }
+        }
+
+        Column {
+            id: readouts
+            // Beside the codes, two readouts share one code row so both print together.
+            readonly property bool printsChildren: !root.wide
+            readonly property real pitch: root.wide ? root.codeRowHeight / 2 : 0
+            x: root.wide ? root.codeWidth + 48 : 0
+            y: root.wide ? titleRow.height : codes.height + 8
+            width: root.width - x
+            spacing: root.wide ? 0 : 2
+
+            TerminalReadout {
+                visible: !!root.confidence
+                width: parent.width
+                height: Math.max(implicitHeight, readouts.pitch)
+                label: root.ui.t("confidence")
+                value: root.confidence ? root.ui.t(root.confidence.tier) : ""
+                valueColor: root.confidence?.tier === "low" ? TerminalTheme.caution
+                                                            : TerminalTheme.bright
+            }
+            TerminalReadout {
+                visible: !!root.confidence
+                width: parent.width
+                height: Math.max(implicitHeight, readouts.pitch)
+                label: root.ui.t("hitRate")
+                value: root.hitRate ? root.ui.t("hitRateValue").arg(root.hitRate.percent.toFixed(1))
+                                                                 .arg(root.hitRate.isoYear)
+                                                                 .arg(root.hitRate.weeks)
+                                    : root.ui.t("noHitRate")
+            }
+            TerminalReadout {
+                visible: !!root.confidence
+                width: parent.width
+                height: Math.max(implicitHeight, readouts.pitch)
+                label: root.ui.t("cycle")
+                value: root.confidence
+                       ? "T+" + Math.floor(root.confidence.hoursSinceStart) + "H / 168H" : ""
+            }
+            TerminalReadout {
+                visible: !!root.prediction.utc
+                width: parent.width
+                height: Math.max(implicitHeight, readouts.pitch)
+                label: root.ui.t("instant")
+                value: (root.prediction.utc || "").slice(0, 16) + " UTC"
             }
         }
     }
 
     TerminalText {
-        visible: !!root.confidence
+        visible: root.available
         width: parent.width
-        text: root.hitRate ? root.ui.t("historicalHitRate").arg(root.hitRate.percent.toFixed(1))
-                                                           .arg(root.hitRate.isoYear).arg(root.hitRate.weeks)
-                           : root.ui.t("noHistoricalHitRate")
-        font.pixelSize: 14
-        color: TerminalTheme.phosphor
-        wrapMode: Text.Wrap
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
-    }
-    TerminalText {
-        width: parent.width
-        visible: !!root.prediction.utc
-        text: (root.prediction.utc || "") + (root.available ? "  ·  " + root.ui.t("disclaimer") : "")
-        font.pixelSize: 14
+        text: root.ui.t("disclaimer")
+        font.pixelSize: TerminalTheme.smallTextSize
         color: TerminalTheme.muted
         wrapMode: Text.Wrap
     }
