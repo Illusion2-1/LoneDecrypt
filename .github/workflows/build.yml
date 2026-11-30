@@ -71,7 +71,7 @@ jobs:
         if: runner.os == 'Linux' && needs.version.outputs.package == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y patchelf
+          sudo apt-get install --no-install-recommends -y patchelf xvfb xauth libxcb-cursor0
 
       - name: Configure desktop
         run: cmake --preset release -DLONEDECRYPT_DEPLOY_RUNTIME=ON
@@ -87,7 +87,7 @@ jobs:
 
       - name: Stage application and runtime dependencies
         if: needs.version.outputs.package == 'true'
-        run: cmake --install build/release
+        run: cmake --install build/release ${{ runner.os == 'Linux' && '--strip' || '' }}
 
       - name: Smoke test staged application
         if: needs.version.outputs.package == 'true'
@@ -97,8 +97,16 @@ jobs:
           QT_QUICK_BACKEND: software
         run: |
           case "$RUNNER_OS" in
-            Windows) out/release/bin/LoneDecrypt.exe --smoke-test ;;
-            Linux) out/release/bin/LoneDecrypt --smoke-test ;;
+            Windows)
+              unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH QT_QUICK_BACKEND
+              # Exercise the packaged Windows platform plugin and the system D3D11 WARP renderer.
+              PATH="" QT_QPA_PLATFORM=windows QSG_RHI_BACKEND=d3d11 QSG_RHI_PREFER_SOFTWARE_RENDERER=1 \
+                out/release/LoneDecrypt.exe --smoke-test
+              ;;
+            Linux)
+              unset LD_LIBRARY_PATH QT_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH
+              QT_QPA_PLATFORM=xcb xvfb-run -a out/release/bin/LoneDecrypt --smoke-test
+              ;;
           esac
 
       - name: Archive Windows PE application
@@ -117,7 +125,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p artifacts
-          XZ_OPT="-T2 -6" tar -cJf "artifacts/LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.xz" -C out/release .
+          XZ_OPT="-T2 --x86 --lzma2=preset=9" tar -cJf "artifacts/LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.xz" -C out/release .
 
       - name: Record package size in bytes
         if: needs.version.outputs.package == 'true'
@@ -246,7 +254,7 @@ jobs:
       - name: Verify release assets and generate checksums
         working-directory: artifacts
         run: |
-          test -s "LoneDecrypt-$RELEASE_VERSION-windows-x64.zip"
+          unzip -tq "LoneDecrypt-$RELEASE_VERSION-windows-x64.zip" LoneDecrypt.exe
           test -s "LoneDecrypt-$RELEASE_VERSION-linux-x64.tar.xz"
           test -s "LoneDecrypt-$RELEASE_VERSION-android-arm64.apk"
           sha256sum ./*.zip ./*.tar.xz ./*.apk > SHA256SUMS

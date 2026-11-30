@@ -40,6 +40,10 @@ if(NOT LONEDECRYPT_BUILD_APP)
 endif()
 
 option(LONEDECRYPT_DEPLOY_RUNTIME "Deploy Qt libraries, plugins and QML imports" ${WIN32})
+if(WIN32 AND LONEDECRYPT_DEPLOY_RUNTIME AND NOT DEFINED CMAKE_INSTALL_BINDIR)
+    # Install the portable EXE and its runtime DLLs together at the ZIP root.
+    set(CMAKE_INSTALL_BINDIR ".")
+endif()
 if(LONEDECRYPT_DEPLOY_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Distribution Qt plugins may not have an RPATH entry to resize.
     set(QT_DEPLOY_USE_PATCHELF ON)
@@ -110,6 +114,9 @@ target_compile_options(LoneDecrypt PRIVATE
 
 set_target_properties(LoneDecrypt PROPERTIES WIN32_EXECUTABLE TRUE)
 
+# The offline UI uses neither network discovery/TLS nor QML debugging.
+set(unused_release_plugin_types qmltooling networkinformation tls)
+
 if(ANDROID)
     # Keep Android upgrades ordered by the same version used for release tags.
     if(PROJECT_VERSION_MAJOR GREATER 2099 OR PROJECT_VERSION_MINOR GREATER 999 OR PROJECT_VERSION_PATCH GREATER 999)
@@ -122,7 +129,11 @@ if(ANDROID)
     endif()
     set(LONEDECRYPT_ANDROID_PACKAGE_NAME "org.lonedecrypt.app" CACHE STRING "Android application ID")
     option(LONEDECRYPT_COMPRESS_ANDROID_LIBS "Compress APK native libraries for download" OFF)
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        qt_import_plugins(LoneDecrypt EXCLUDE_BY_TYPE ${unused_release_plugin_types})
+    endif()
     set_target_properties(LoneDecrypt PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         # Compress native libraries in the distributed APK. Android extracts them at install time.
         QT_ANDROID_LEGACY_PACKAGING "${LONEDECRYPT_COMPRESS_ANDROID_LIBS}"
         QT_ANDROID_PACKAGE_NAME "${LONEDECRYPT_ANDROID_PACKAGE_NAME}"
@@ -176,6 +187,10 @@ if(NOT ANDROID)
     )
 
     if(LONEDECRYPT_DEPLOY_RUNTIME)
+        if(CMAKE_BUILD_TYPE STREQUAL "Release" AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+            # UiText.qml supplies the application's English and Chinese strings.
+            set(deploy_options NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES ${unused_release_plugin_types})
+        endif()
         # The portable MSVC release ships the CRT beside the EXE.
         if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
             set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -183,12 +198,14 @@ if(NOT ANDROID)
             if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
                 message(FATAL_ERROR "MSVC release deployment requires the redistributable runtime DLLs")
             endif()
-            set(deploy_compiler_runtime_option NO_COMPILER_RUNTIME)
+            # Windows 10/11 provide D3DCompiler_47. This UI has no Shader Model 6 shaders requiring DXC.
+            list(APPEND deploy_options NO_COMPILER_RUNTIME
+                DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler)
         endif()
         qt_generate_deploy_qml_app_script(
             TARGET LoneDecrypt
             OUTPUT_SCRIPT deploy_script
-            ${deploy_compiler_runtime_option}
+            ${deploy_options}
         )
         install(SCRIPT ${deploy_script})
     endif()

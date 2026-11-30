@@ -30,7 +30,7 @@ LoneDecrypt 是一款跨平台、完全离线的《辐射 76》（Fallout 76）�
 
 | 平台 | 支持环境 | 推荐环境 |
 | --- | --- | --- |
-| Windows | Windows 10 / 11 (x64) | Windows 11 x64，直接运行 Release 便携包 |
+| Windows | Windows 10 / 11 (x64) | Windows 11 x64，完整解压便携包后双击最外层的 `LoneDecrypt.exe` |
 | Linux | x86_64 / ARM64 | 具备匹配 Qt 6.11.2 运行时的环境或官方 Release 归档（CI 基线为 Ubuntu 24.04） |
 | Android | Android 9.0（API 28）及以上，ARM64 (`arm64-v8a`) | Android 12 及以上设备（Target SDK 36） |
 
@@ -59,9 +59,11 @@ cmake --build --preset release --target run
 ```bat
 set "Qt6_ROOT=C:\Qt\6.11.2\msvc2022_64"
 set "PATH=%Qt6_ROOT%\bin;%PATH%"
-cmake --workflow --preset release
+cmake --preset release -DCMAKE_INSTALL_BINDIR=.
+cmake --build --preset release
+ctest --preset release
 cmake --install build/release
-out\release\bin\LoneDecrypt.exe
+out\release\LoneDecrypt.exe
 ```
 
 ### Android ARM64 APK

@@ -1,0 +1,10 @@
+// Use the same download-size policy for DEX as Qt uses for native libraries.
+gradle.beforeProject { project ->
+    project.plugins.withId('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            if (android.packaging.jniLibs.useLegacyPackaging) {
+                android.packaging.dex.useLegacyPackaging = true
+            }
+        }
+    }
+}
