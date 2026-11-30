@@ -8,7 +8,7 @@ QtObject {
     readonly property var zh: ({
         current: "当前发射码", query: "指定时刻查询", settings: "终端设置",
         about: "档案说明", back: "[< 返回]", menuBack: "[< 菜单]", link: "离线 · 本地档案",
-        disclaimer: "历史推算，未经游戏服务器确认。", unavailable: "无法确定发射码",
+        disclaimer: "历史模型预测，不一定准确。", unavailable: "无法确定发射码",
         noEvidence: "该时刻的历史记录不足。", ambiguous: "历史记录互相矛盾。",
         copy: "复制", copyAll: "复制全部", allCodes: "全部发射码", copied: "%1 已复制",
         refresh: "> 重新推算", refreshValue: "自动 / 30S", refreshed: "已重新推算",
@@ -38,7 +38,7 @@ QtObject {
         current: "CURRENT CODES", query: "QUERY BY DATE",
         settings: "TERMINAL SETTINGS", about: "ARCHIVE NOTES", back: "[< BACK]", menuBack: "[< MENU]",
         link: "OFFLINE / LOCAL ARCHIVE",
-        disclaimer: "Projected from history. Not confirmed by game servers.",
+        disclaimer: "History data model predictions are not always correct.",
         unavailable: "NO DEFINITIVE CODES",
         noEvidence: "Not enough historical records for this instant.",
         ambiguous: "Historical records disagree.",
