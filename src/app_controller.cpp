@@ -18,6 +18,23 @@ QVariantMap errorResult(const QString &error)
 {
     return {{"status", error}, {"codes", QVariantList{}}};
 }
+
+QVariantMap confidenceResult(const lonedecrypt::core::PredictionConfidence &confidence)
+{
+    using lonedecrypt::core::ConfidenceTier;
+    QString tier;
+    switch (confidence.tier) {
+    case ConfidenceTier::Low:    tier = QStringLiteral("low"); break;
+    case ConfidenceTier::Medium: tier = QStringLiteral("medium"); break;
+    case ConfidenceTier::High:   tier = QStringLiteral("high"); break;
+    }
+    QVariantMap result{{"tier", tier}, {"hoursSinceStart", confidence.hours_since_start}};
+    if (const auto &rate = confidence.historical_hit_rate) {
+        result.insert("historicalHitRate", QVariantMap{{"percent", rate->percent},
+                      {"isoYear", rate->iso_year}, {"weeks", static_cast<int>(rate->weeks)}});
+    }
+    return result;
+}
 }
 
 AppController::AppController(QObject *parent) : QObject(parent)
@@ -83,11 +100,14 @@ QVariantMap AppController::predictionAt(const QDateTime &time) const
     const QString status = prediction.status == lonedecrypt::core::PredictionStatus::Predicted
         ? "predicted" : prediction.status == lonedecrypt::core::PredictionStatus::Ambiguous
         ? "ambiguous" : "noEvidence";
-    return {{"status", status}, {"codes", codes},
+    QVariantMap result{{"status", status}, {"codes", codes},
             {"utc", utc.toString("yyyy-MM-dd HH:mm:ss 'UTC'")},
             {"local", time.toLocalTime().toString("yyyy-MM-dd HH:mm:ss ttt")},
             {"votingYears", static_cast<int>(prediction.voting_years)},
             {"conflictingYears", static_cast<int>(prediction.conflicting_years)}};
+    if (prediction.confidence)
+        result.insert("confidence", confidenceResult(*prediction.confidence));
+    return result;
 }
 
 void AppController::refreshCurrent()

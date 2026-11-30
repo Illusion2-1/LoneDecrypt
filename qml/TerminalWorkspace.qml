@@ -168,6 +168,7 @@ FocusScope {
                     TerminalButton {
                         width: parent.width
                         text: root.ui.t("copyAll")
+                        visible: root.controller.currentPrediction.status === "predicted"
                         enabled: root.controller.currentPrediction.status === "predicted"
                         onClicked: {
                             const codes = root.controller.currentPrediction.codes;

@@ -6,6 +6,7 @@ QtObject {
     readonly property color glass: "#071009"
     readonly property color phosphor: "#a8db87"
     readonly property color bright: "#c5eea6"
+    readonly property color caution: "#e4c37e"
     readonly property color muted: "#70965e"
     readonly property color trace: "#283e25"
     readonly property color glow: "#267da64d"

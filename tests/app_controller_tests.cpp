@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <array>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -38,6 +39,30 @@ int main(int argc, char **argv)
             require(codes[0].toString() == QString::fromStdString(expected.codes()->alpha)
                     && codes[1].toString() == QString::fromStdString(expected.codes()->bravo)
                     && codes[2].toString() == QString::fromStdString(expected.codes()->charlie), "Bridge matches core");
+            // The same archive traverses all three tiers in the first two days of 2025.
+            for (const auto &[text, tier] : std::array{
+                     std::pair{"2025-01-01 00:00", "low"}, std::pair{"2025-01-01 12:00", "medium"},
+                     std::pair{"2025-01-02 00:00", "high"}}) {
+                const auto isoTime = QString(text).replace(' ', 'T') + ":00Z";
+                const auto seconds = QDateTime::fromString(isoTime, Qt::ISODate).toSecsSinceEpoch();
+                const auto source = predictor.predict(lonedecrypt::core::UtcTime{std::chrono::seconds{seconds}});
+                const auto confidence = controller.predictForText(text, "utc").value("confidence").toMap();
+                const auto rate = confidence.value("historicalHitRate").toMap();
+                require(source.confidence && source.confidence->historical_hit_rate, "Expected calibrated answer");
+                const auto &reference = *source.confidence->historical_hit_rate;
+                require(confidence.value("tier") == tier
+                        && confidence.value("hoursSinceStart") == source.confidence->hours_since_start
+                        && rate.value("percent") == reference.percent && rate.value("isoYear") == reference.iso_year
+                        && rate.value("weeks").toInt() == static_cast<int>(reference.weeks), "Expose core confidence and its reference");
+            }
+            const auto early = controller.predictForText("2022-07-04 12:00", "utc").value("confidence").toMap();
+            require(early.contains("tier") && !early.contains("historicalHitRate"), "Tier available before calibration");
+            for (const auto &[text, status] : std::array{
+                     std::pair{"2019-01-01 00:00", "noEvidence"}, std::pair{"2025-01-07 00:00", "ambiguous"}}) {
+                const auto missing = controller.predictForText(text, "utc");
+                require(missing.value("status") == status && missing.value("codes").toList().isEmpty()
+                        && !missing.contains("confidence"), "Preserve abstention reason without confidence or codes");
+            }
             // Exercise code strings containing leading zeroes using the bundled history.
             for (const auto &record : predictor.history()) {
                 if (record.codes.alpha.front() != '0' && record.codes.bravo.front() != '0'
@@ -51,7 +76,6 @@ int main(int argc, char **argv)
             }
             for (const auto &text : {"2026-02-30 12:00", "2026-11-28 25:00", "not a date", "2018-12-31 23:59"})
                 require(controller.predictForText(text, "utc").value("codes").toList().isEmpty(), "Invalid input never yields stale codes");
-            require(controller.predictForText("2019-01-01 00:00", "utc").value("status") == "noEvidence", "No history is explicit");
             require(controller.predictForText("2026-11-28 10:30", "invalid").value("status") == "invalidZone", "Reject invalid zone");
             // Unix honors the test's TZ override; Windows uses the OS time zone.
             if (QTimeZone::systemTimeZone().id() == "America/New_York") {
