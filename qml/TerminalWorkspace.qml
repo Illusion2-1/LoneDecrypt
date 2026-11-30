@@ -514,7 +514,7 @@ FocusScope {
                             value: Qt.application.version
                         }
                         Repeater {
-                            model: ["purpose", "method", "tiers", "data", "font", "legal"]
+                            model: ["purpose", "method", "tiers", "data", "license", "font", "legal"]
                             delegate: TerminalReadout {
                                 required property string modelData
                                 width: content.width

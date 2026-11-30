@@ -88,6 +88,16 @@ qt_add_resources(LoneDecrypt terminal_fonts
     BASE assets/fonts
     FILES assets/fonts/LiberationMono-Regular.ttf assets/fonts/OFL.txt
 )
+qt_add_resources(LoneDecrypt app_licenses
+    PREFIX /licenses
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}"
+    FILES
+        LICENSE
+        THIRD_PARTY_NOTICES.md
+        LICENSES/LGPL-3.0-only.txt
+        LICENSES/GPL-3.0-only.txt
+        LICENSES/Apache-2.0-WITH-LLVM-exception.txt
+)
 
 target_link_libraries(LoneDecrypt PRIVATE Qt6::Quick LoneDecrypt::Core)
 target_compile_definitions(LoneDecrypt PRIVATE
@@ -152,6 +162,13 @@ endif()
 if(NOT ANDROID)
     install(TARGETS LoneDecrypt
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+    install(FILES
+        LICENSE
+        THIRD_PARTY_NOTICES.md
+        LICENSES/LGPL-3.0-only.txt
+        LICENSES/GPL-3.0-only.txt
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/LoneDecrypt
     )
     install(FILES assets/fonts/OFL.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/LoneDecrypt

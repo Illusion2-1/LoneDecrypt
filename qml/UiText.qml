@@ -31,6 +31,7 @@ QtObject {
         methodLabel: "方法", method: "只采用查询年份之前的记录；不足或矛盾时不给出发射码",
         tiersLabel: "置信度", tiers: "距周期开始 <12H 低 / <24H 中 / 此后 高",
         dataLabel: "数据", data: "Nuka Knights / NukaCrypt",
+        licenseLabel: "许可", license: "MIT · Qt 6 (LGPL-3.0)",
         fontLabel: "字体", font: "Liberation Mono · SIL OFL 1.1",
         legalLabel: "版权", legal: "《辐射 76》及相关名称归 Bethesda / ZeniMax 所有"
     })
@@ -65,6 +66,7 @@ QtObject {
         methodLabel: "METHOD", method: "Records from earlier years only; no codes when they are missing or disagree",
         tiersLabel: "CONFIDENCE", tiers: "Since cycle start: <12H LOW / <24H MEDIUM / later HIGH",
         dataLabel: "DATA", data: "Nuka Knights / NukaCrypt",
+        licenseLabel: "LICENSE", license: "MIT / Qt 6 (LGPL-3.0)",
         fontLabel: "FONT", font: "Liberation Mono / SIL OFL 1.1",
         legalLabel: "LEGAL", legal: "Fallout 76 and related names belong to Bethesda / ZeniMax"
     })

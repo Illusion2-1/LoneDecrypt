@@ -93,3 +93,9 @@ cmake --workflow --preset core
 - **Liberation Mono Regular**：应用内置等宽字体，© 2010 Google Corporation、© 2012 Red Hat, Inc.，遵循 [SIL Open Font License 1.1](assets/fonts/OFL.txt)。
 - **版权声明**：《辐射 76》（Fallout 76）及相关名称、设定归 Bethesda Softworks / ZeniMax Media 所有。LoneDecrypt 为非官方社区开源工具，与上述网站及权利方无隶属关系。
 - 以及海内外的社区玩家们，感谢你们的贡献与分享，以及营造的友好游戏环境。
+
+## 许可证
+
+本项目原创代码与文档采用 [MIT License](LICENSE)。
+
+分发包内包含的第三方组件继续遵循各自许可证（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）：Qt 6 运行库采用 [GNU LGPL v3.0](LICENSES/LGPL-3.0-only.txt)，Liberation Mono Regular 字体采用 [SIL OFL 1.1](assets/fonts/OFL.txt)，Android APK 附带的 `libc++_shared.so` 采用 [Apache-2.0 WITH LLVM-exception](LICENSES/Apache-2.0-WITH-LLVM-exception.txt)。
